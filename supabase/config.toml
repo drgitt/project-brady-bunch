@@ -1,0 +1,10 @@
+# Supabase CLI project config (only the parts Agent OS changes).
+project_id = "agent-os"
+
+[auth]
+# One owner: create your user in the dashboard, keep sign-ups closed.
+enable_signup = false
+
+[functions.ingest]
+# The relay authenticates with INGEST_TOKEN, not a Supabase user JWT.
+verify_jwt = false
