@@ -1,24 +1,25 @@
-name: Build Android APK
+name: Build apps
 
-# Every push to main publishes a GitHub release with AgentOS.apk to install on
-# the Pixel. Pull requests build it too and attach it to the run.
+# Every push to main publishes one GitHub release with AgentOS.apk (Pixel)
+# and AgentOS-windows.zip (Windows PC). Pull requests build both and attach
+# them to the run.
 on:
   push:
     branches: [main]
-    paths: ['app/**', '.github/workflows/build-apk.yml']
+    paths: ['app/**', '.github/workflows/build-apps.yml']
   pull_request:
-    paths: ['app/**', '.github/workflows/build-apk.yml']
+    paths: ['app/**', '.github/workflows/build-apps.yml']
   workflow_dispatch:
 
 permissions:
   contents: write
 
 concurrency:
-  group: apk-${{ github.ref }}
+  group: apps-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  build:
+  android:
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -96,17 +97,6 @@ jobs:
           name: AgentOS-apk
           path: AgentOS.apk
 
-      - name: Publish release
-        if: github.event_name != 'pull_request'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        working-directory: .
-        run: |
-          gh release create "apk-${{ github.run_number }}" AgentOS.apk --latest \
-            --target "${{ github.sha }}" \
-            --title "Agent OS for Android, build ${{ github.run_number }}" \
-            --notes "Open this page on the phone, tap AgentOS.apk, and install. Installs over the previous build."
-
       # Leaves the end of the build log on the build-logs branch, so it can be
       # read without the Actions page.
       - name: Push failure log
@@ -115,9 +105,81 @@ jobs:
         run: |
           tail -n 250 build.log > /tmp/build-tail.txt 2>/dev/null || echo "no build log" > /tmp/build-tail.txt
           git config user.name "build-bot"; git config user.email "bot@users.noreply.github.com"
-          git checkout --orphan build-logs
+          git checkout --orphan build-logs-android
           git rm -rf . >/dev/null 2>&1 || true
           cp /tmp/build-tail.txt .
           git add build-tail.txt
-          git commit -m "APK build ${{ github.run_number }} failed (${{ github.ref_name }})"
-          git push -f origin build-logs
+          git commit -m "Android build ${{ github.run_number }} failed (${{ github.ref_name }})"
+          git push -f origin build-logs-android
+
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: app
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.50.1'
+          cache: true
+
+      - run: flutter pub get
+
+      - name: Build for Windows
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          flutter build windows --release \
+            --build-number=${{ github.run_number }} \
+            --dart-define=SUPABASE_URL="$SUPABASE_URL" \
+            --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY" 2>&1 | tee ../build.log
+
+      # The Release folder is the whole app: AgentOS.exe plus its DLLs and data.
+      - name: Zip
+        shell: pwsh
+        working-directory: .
+        run: |
+          Rename-Item app/build/windows/x64/runner/Release "Agent OS"
+          Compress-Archive -Path "app/build/windows/x64/runner/Agent OS" -DestinationPath AgentOS-windows.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AgentOS-windows
+          path: AgentOS-windows.zip
+
+      - name: Push failure log
+        if: failure()
+        working-directory: .
+        run: |
+          tail -n 250 build.log > "$RUNNER_TEMP/build-tail.txt" 2>/dev/null || echo "no build log" > "$RUNNER_TEMP/build-tail.txt"
+          git config user.name "build-bot"; git config user.email "bot@users.noreply.github.com"
+          git checkout --orphan build-logs-windows
+          git rm -rf . >/dev/null 2>&1 || true
+          cp "$RUNNER_TEMP/build-tail.txt" .
+          git add build-tail.txt
+          git commit -m "Windows build ${{ github.run_number }} failed (${{ github.ref_name }})"
+          git push -f origin build-logs-windows
+
+  release:
+    if: github.event_name != 'pull_request'
+    needs: [android, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          merge-multiple: true
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "build-${{ github.run_number }}" AgentOS.apk AgentOS-windows.zip --latest \
+            --repo "${{ github.repository }}" --target "${{ github.sha }}" \
+            --title "Agent OS build ${{ github.run_number }}" \
+            --notes "Pixel: open this page on the phone, tap AgentOS.apk and install. It installs over the previous build.
+
+          Windows: download AgentOS-windows.zip, unzip it anywhere, and run Agent OS\\AgentOS.exe. Windows SmartScreen may warn because the app is not code-signed: choose More info, then Run anyway."
