@@ -1,0 +1,9 @@
+# Hermes gateway hook: forwards lifecycle events to Agent OS.
+name: agentos
+description: Send session and agent events to the Agent OS dashboard
+events:
+  - session:start
+  - session:end
+  - agent:start
+  - agent:step
+  - agent:end

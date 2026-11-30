@@ -1,0 +1,10 @@
+{
+  "name": "agentos-relay",
+  "version": "0.1.0",
+  "description": "Forwards AI agent hook events to Agent OS and relays your answers back.",
+  "type": "module",
+  "bin": { "agentos": "bin/agentos.js" },
+  "engines": { "node": ">=20" },
+  "scripts": { "test": "node --test" },
+  "license": "MIT"
+}

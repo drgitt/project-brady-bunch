@@ -1,0 +1,85 @@
+#!/usr/bin/env node
+// agentos: the Agent OS relay.
+//
+//   agentos hook <agent>        called by an agent's hook; JSON payload on stdin
+//   agentos notify codex <json> Codex `notify` program (JSON as the last argument)
+//   agentos install <agent>     print the hook config to paste into that agent
+//   agentos test                send a test event and print the result
+//
+// Exits 0 and quickly in every case except a permission request, where it
+// waits (up to AGENTOS_WAIT_SECONDS) for your answer from the app.
+
+import { adapt, AGENTS, permissionDecision } from "../src/adapters.js";
+import { loadConfig, send, waitForAnswer } from "../src/client.js";
+import { snippet } from "../src/install.js";
+
+async function readStdin() {
+  if (process.stdin.isTTY) return "";
+  const chunks = [];
+  for await (const c of process.stdin) chunks.push(c);
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+function parse(text) {
+  try {
+    return text.trim() ? JSON.parse(text) : {};
+  } catch {
+    return {};
+  }
+}
+
+async function main(argv) {
+  const [cmd, agent, ...rest] = argv;
+  const cfg = loadConfig();
+
+  if (cmd === "hook" || cmd === "notify") {
+    const payload = cmd === "notify" ? parse(rest.at(-1) ?? "") : parse(await readStdin());
+    const { events, wait } = adapt(agent, cfg.host, payload);
+    if (!events.length) return;
+    const results = await send(cfg, events);
+    if (!wait) return;
+    const alertId = results?.find((r) => r.alert_id)?.alert_id;
+    if (!alertId) return; // offline: let the agent ask in its own window
+    const answers = await waitForAnswer(cfg, alertId);
+    if (answers) process.stdout.write(JSON.stringify(permissionDecision(agent, answers[0])));
+    return;
+  }
+
+  if (cmd === "install") {
+    if (!AGENTS.includes(agent)) {
+      console.error(`Usage: agentos install <${AGENTS.join("|")}>`);
+      process.exitCode = 2;
+      return;
+    }
+    console.log(snippet(agent));
+    return;
+  }
+
+  if (cmd === "test") {
+    const results = await send(cfg, [{
+      event_id: crypto.randomUUID(),
+      type: "session.started",
+      agent: "relay",
+      host: cfg.host,
+      session_id: "test",
+      ts: new Date().toISOString(),
+      summary: "relay test event",
+    }]);
+    console.log(results ? `OK: ${JSON.stringify(results)}` : `Could not reach ${cfg.url || "(AGENTOS_URL not set)"}; event spooled.`);
+    return;
+  }
+
+  console.log(`agentos: Agent OS relay
+
+  agentos hook <agent>         ${AGENTS.join(", ")}
+  agentos notify codex <json>
+  agentos install <agent>
+  agentos test
+
+Config: AGENTOS_URL and AGENTOS_TOKEN, or ~/.agentos/config.json {"url","token"}.`);
+}
+
+main(process.argv.slice(2)).catch(() => {
+  // A relay problem must never break the agent.
+  process.exitCode = 0;
+});
