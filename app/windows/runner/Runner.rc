@@ -90,12 +90,12 @@ BEGIN
         BLOCK "040904e4"
         BEGIN
             VALUE "CompanyName", "dev.agentos" "\0"
-            VALUE "FileDescription", "agent_os" "\0"
+            VALUE "FileDescription", "Agent OS" "\0"
             VALUE "FileVersion", VERSION_AS_STRING "\0"
             VALUE "InternalName", "agent_os" "\0"
             VALUE "LegalCopyright", "Copyright (C) 2026 dev.agentos. All rights reserved." "\0"
-            VALUE "OriginalFilename", "agent_os.exe" "\0"
-            VALUE "ProductName", "agent_os" "\0"
+            VALUE "OriginalFilename", "AgentOS.exe" "\0"
+            VALUE "ProductName", "Agent OS" "\0"
             VALUE "ProductVersion", VERSION_AS_STRING "\0"
         END
     END

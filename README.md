@@ -37,6 +37,18 @@ flutter run -d windows        # or: -d chrome, an iPad, or the Pixel
 
 On the web you can force a look or layout: `?look=neon&layout=foldOpen` (looks: `base terminal swiss glass brutal cockpit calm tonal fluent neon`; layouts: `pc ipadLandscape ipadPortrait foldClosed foldOpen`).
 
+## Install the apps (no build tools needed)
+
+GitHub builds the apps. Every change merged to `main` updates the web app and publishes a release ([latest](https://github.com/drgitt/project-brady-bunch/releases/latest)) with:
+
+- **AgentOS.apk** for the Pixel: open the release on the phone, tap it, allow your browser to install apps, then **Install**. Later builds install over the old one.
+- **iPad Pro**: the web app at https://drgitt.github.io/project-brady-bunch/. Open it in Safari, tap **Share → Add to Home Screen**, and it opens full screen like an app. (One-time setup: Settings → Pages → Source: **GitHub Actions**.)
+- **AgentOS-windows.zip** for the PC: unzip anywhere and run `Agent OS\AgentOS.exe`. The app isn't code-signed, so SmartScreen may warn: **More info → Run anyway**.
+
+Optional repository secrets (Settings → Secrets and variables → Actions):
+- `SUPABASE_URL`, `SUPABASE_ANON_KEY`: live data instead of the demo.
+- `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`: your own Android signing key. Without them the build keeps its own key in the Actions cache, which GitHub drops after 7 days with no builds; then uninstall once and install the new APK.
+
 ## Connect it to your agents
 
 1. **Supabase.** Create a project, then from this folder:
