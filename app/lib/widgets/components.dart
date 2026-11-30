@@ -33,10 +33,13 @@ extension AppCtx on BuildContext {
 enum TileKey { running, need, err, done, spend }
 
 class StatTiles extends StatelessWidget {
-  const StatTiles(this.keys, {super.key, this.gap = 10, this.compact = false});
+  const StatTiles(this.keys, {super.key, this.gap = 10, this.compact = false, this.onNeedsYou});
   final List<TileKey> keys;
   final double gap;
   final bool compact;
+
+  /// Tapping the "Needs you" tile (opens Answer all).
+  final VoidCallback? onNeedsYou;
 
   @override
   Widget build(BuildContext context) {
@@ -67,53 +70,57 @@ class StatTiles extends StatelessWidget {
           : (l.id == LookId.swiss
                 ? 30.0
                 : (l.id == LookId.tonal || l.surface == SurfaceStyle.hardShadow ? 26.0 : 22.0));
+      final tap = k == TileKey.need && onNeedsYou != null && r.alerts.any((a) => a.needsAnswer) ? onNeedsYou : null;
       return Expanded(
-        child: Panel(
-          kind: PanelKind.tile,
-          fill: fill,
-          tone: hot && l.surface == SurfaceStyle.flat ? p.wait : null,
-          padding: EdgeInsets.symmetric(horizontal: compact ? 10 : 12, vertical: compact ? 8 : 10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                l.surface == SurfaceStyle.hardShadow || l.id == LookId.swiss || l.id == LookId.cockpit
-                    ? label.toUpperCase()
-                    : label,
-                maxLines: 1,
-                overflow: TextOverflow.fade,
-                softWrap: false,
-                style: context.body(
-                  size: compact ? 10 : 11,
-                  w: l.surface == SurfaceStyle.hardShadow ? FontWeight.w700 : FontWeight.w500,
-                  c: l.surface == SurfaceStyle.hardShadow || (l.id == LookId.swiss)
-                      ? (hot ? Colors.white : p.ink)
-                      : p.ink3,
+        child: _TileTap(
+          onTap: tap,
+          child: Panel(
+            kind: PanelKind.tile,
+            fill: fill,
+            tone: hot && l.surface == SurfaceStyle.flat ? p.wait : null,
+            padding: EdgeInsets.symmetric(horizontal: compact ? 10 : 12, vertical: compact ? 8 : 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  l.surface == SurfaceStyle.hardShadow || l.id == LookId.swiss || l.id == LookId.cockpit
+                      ? label.toUpperCase()
+                      : label,
+                  maxLines: 1,
+                  overflow: TextOverflow.fade,
+                  softWrap: false,
+                  style: context.body(
+                    size: compact ? 10 : 11,
+                    w: l.surface == SurfaceStyle.hardShadow ? FontWeight.w700 : FontWeight.w500,
+                    c: l.surface == SurfaceStyle.hardShadow || (l.id == LookId.swiss)
+                        ? (hot ? Colors.white : p.ink)
+                        : p.ink3,
+                  ),
                 ),
-              ),
-              const SizedBox(height: 2),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: Alignment.centerLeft,
-                child: Text(
-                  value,
-                  style:
-                      (l.id == LookId.cockpit
-                              ? context.mono(size: bigSize, c: vc)
-                              : context.display(
-                                  size: bigSize,
-                                  w: l.id == LookId.calm || l.id == LookId.swiss ? FontWeight.w800 : FontWeight.w600,
-                                  c: vc,
-                                ))
-                          .copyWith(
-                            shadows: l.id == LookId.neon || l.id == LookId.cockpit
-                                ? [Shadow(color: vc.withValues(alpha: .6), blurRadius: 10)]
-                                : null,
-                            letterSpacing: l.id == LookId.swiss ? -1 : 0,
-                          ),
+                const SizedBox(height: 2),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    value,
+                    style:
+                        (l.id == LookId.cockpit
+                                ? context.mono(size: bigSize, c: vc)
+                                : context.display(
+                                    size: bigSize,
+                                    w: l.id == LookId.calm || l.id == LookId.swiss ? FontWeight.w800 : FontWeight.w600,
+                                    c: vc,
+                                  ))
+                            .copyWith(
+                              shadows: l.id == LookId.neon || l.id == LookId.cockpit
+                                  ? [Shadow(color: vc.withValues(alpha: .6), blurRadius: 10)]
+                                  : null,
+                              letterSpacing: l.id == LookId.swiss ? -1 : 0,
+                            ),
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       );
@@ -126,6 +133,25 @@ class StatTiles extends StatelessWidget {
     }
     return IntrinsicHeight(
       child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+    );
+  }
+}
+
+class _TileTap extends StatelessWidget {
+  const _TileTap({required this.onTap, required this.child});
+  final VoidCallback? onTap;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (onTap == null) return child;
+    return Semantics(
+      button: true,
+      hint: 'Answer all',
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: onTap, child: child),
+      ),
     );
   }
 }

@@ -2,13 +2,15 @@
 
 Interface for coordinating and tracking agent behavior across multiple tasks, harnesses, and platforms.
 
-One Flutter app shows every AI agent you run, live, on the Windows PC, the iPad Pro and the Pixel Fold (folded and unfolded). When an agent is waiting on you, its card glows; tap it, answer, and the answer goes back to that agent.
+One Flutter app shows every AI agent you run, live, on the Windows PC, the iPad Pro and the Pixel Fold (folded and unfolded). When an agent is waiting on you, its card glows; tap it, answer, and the answer goes back to that agent. **Answer all** (the button by Needs you, or tap the Needs you tile) steps through every waiting question one at a time, oldest first. On the PC: 1–9 picks an option, Enter sends, → skips, ← goes back, Esc closes.
 
 ![Windows, Calm look](docs/screenshots/windows-calm.png)
 
-| Fold closed | Fold open | Answering a question |
-|---|---|---|
-| ![](docs/screenshots/fold-closed.png) | ![](docs/screenshots/fold-open.png) | ![](docs/screenshots/answer-sheet.png) |
+| Fold closed | Fold open | Answering a question | Answer all on the phone |
+|---|---|---|---|
+| ![](docs/screenshots/fold-closed.png) | ![](docs/screenshots/fold-open.png) | ![](docs/screenshots/answer-sheet.png) | ![](docs/screenshots/answer-all-fold.png) |
+
+![Answer all on Windows](docs/screenshots/answer-all.png)
 
 More in [docs/screenshots](docs/screenshots): iPad landscape and portrait, Settings, and the Neon look.
 
@@ -75,7 +77,7 @@ When an agent can't take an answer from the app, its question still appears and 
 ## Tests
 
 ```sh
-cd app && flutter test        # 61 tests: every look × every layout, settings, answering
+cd app && flutter test        # 65 tests: every look × every layout, settings, answering, Answer all
 cd relay && npm test          # 9 tests: adapters, waiting for an answer, offline spool
 ```
 
