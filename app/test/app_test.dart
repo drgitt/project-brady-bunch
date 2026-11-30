@@ -6,6 +6,7 @@ import 'package:agent_os/models/agent.dart';
 import 'package:agent_os/screens/layouts.dart';
 import 'package:agent_os/state/settings.dart';
 import 'package:agent_os/theme/looks.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -111,14 +112,19 @@ void main() {
           tester.view.devicePixelRatio = 1;
           addTearDown(tester.view.reset);
           final repo = MockRepository(tick: Duration.zero, seed: 2);
-          await tester.pumpWidget(AgentOsApp(
-            settings: AppSettings.memory(look: look),
-            repo: repo,
-            forceLayout: e.key,
-          ));
+          await tester.pumpWidget(
+            AgentOsApp(
+              settings: AppSettings.memory(look: look),
+              repo: repo,
+              forceLayout: e.key,
+            ),
+          );
           await tester.pump();
           expect(tester.takeException(), isNull);
-          expect(find.byWidgetPredicate((w) => w is Text && (w.data ?? '').toLowerCase().contains('needs you')), findsWidgets);
+          expect(
+            find.byWidgetPredicate((w) => w is Text && (w.data ?? '').toLowerCase().contains('needs you')),
+            findsWidgets,
+          );
           repo.dispose();
         });
       }
@@ -153,6 +159,7 @@ void main() {
     final repo = MockRepository(tick: Duration.zero, seed: 4);
     await tester.pumpWidget(AgentOsApp(settings: AppSettings.memory(), repo: repo, forceLayout: LayoutKind.foldClosed));
     await tester.pump();
+    await tester.ensureVisible(find.text('Claude Code').first);
     await tester.tap(find.text('Claude Code').first);
     await tester.pump();
     expect(find.text('‹ Back'), findsOneWidget);
@@ -179,5 +186,87 @@ void main() {
     expect(repo.session('antigravity')!.status, AgentStatus.running);
     expect(repo.session('antigravity')!.lastLine, contains('Agents that ship'));
     repo.dispose();
+  });
+
+  group('Answer all', () {
+    Future<MockRepository> open(WidgetTester tester, Size size, LayoutKind kind) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final repo = MockRepository(tick: Duration.zero, seed: 6);
+      await tester.pumpWidget(AgentOsApp(settings: AppSettings.memory(), repo: repo, forceLayout: kind));
+      await tester.pump();
+      return repo;
+    }
+
+    testWidgets('steps through every question, with skip and go back to skipped', (tester) async {
+      final repo = await open(tester, const Size(1440, 900), LayoutKind.pc);
+      await tester.tap(find.text('Answer all · 2'));
+      await tester.pump(const Duration(milliseconds: 400));
+      // Oldest first: the Codex approval, answered from the keyboard.
+      expect(find.text('Question 1 of 2'), findsOneWidget);
+      expect(find.textContaining('Run migration 0042'), findsWidgets);
+      await tester.sendKeyEvent(LogicalKeyboardKey.digit1);
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(repo.alerts.any((a) => a.id == '1'), isFalse);
+      expect(repo.session('codex')!.status, AgentStatus.running);
+
+      expect(find.text('Question 2 of 2'), findsOneWidget);
+      expect(find.text('Which plans should the pricing page show?'), findsOneWidget);
+      await tester.tap(find.text('Skip'));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('End of the queue'), findsOneWidget);
+      expect(find.text('1 answered · 1 skipped'), findsOneWidget);
+
+      await tester.tap(find.text('Go back to skipped'));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.text('Free, Pro, Team'));
+      await tester.tap(find.text('Ship agents, not tickets'));
+      await tester.pump();
+      await tester.tap(find.text('Send answers'));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('All caught up'), findsOneWidget);
+      expect(repo.alerts.where((a) => a.needsAnswer), isEmpty);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('All caught up'), findsNothing);
+      repo.dispose();
+    });
+
+    testWidgets('arrow keys skip and go back', (tester) async {
+      final repo = await open(tester, const Size(1440, 900), LayoutKind.pc);
+      await tester.tap(find.text('Answer all · 2'));
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+      await tester.pump();
+      expect(find.text('Question 2 of 2'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowLeft);
+      await tester.pump();
+      expect(find.text('Question 1 of 2'), findsOneWidget);
+      repo.dispose();
+    });
+
+    testWidgets('the Needs you tile opens it full screen on the folded phone', (tester) async {
+      final repo = await open(tester, const Size(412, 900), LayoutKind.foldClosed);
+      await tester.tap(find.textContaining(RegExp('needs you', caseSensitive: false)).first);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.text('Question 1 of 2'), findsOneWidget);
+      repo.dispose();
+    });
+
+    testWidgets('a question answered elsewhere drops out of the queue', (tester) async {
+      final repo = await open(tester, const Size(1366, 1024), LayoutKind.ipadLandscape);
+      await tester.tap(find.text('Answer all · 2'));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('Question 1 of 2'), findsOneWidget);
+      await repo.answer('1', const ['Approve']);
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('Question 1 of 1'), findsOneWidget);
+      repo.dispose();
+    });
   });
 }

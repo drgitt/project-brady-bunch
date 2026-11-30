@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../models/agent.dart';
 import '../widgets/answer.dart';
+import '../widgets/answer_all.dart';
 import '../widgets/components.dart';
 import '../widgets/primitives.dart';
 
@@ -80,6 +81,8 @@ class _DashboardState extends State<Dashboard> {
     _showDetail(id);
   }
 
+  void _answerAll() => showAnswerAll(context, context.repo, onDetails: _showDetail);
+
   void _showDetail(String id) => setState(() {
     _sel = id;
     _detailOpen = true;
@@ -154,7 +157,13 @@ class _DashboardState extends State<Dashboard> {
                     ],
                   ),
                   const SizedBox(height: 16),
-                  const StatTiles([TileKey.running, TileKey.need, TileKey.err, TileKey.done, TileKey.spend]),
+                  StatTiles(const [
+                    TileKey.running,
+                    TileKey.need,
+                    TileKey.err,
+                    TileKey.done,
+                    TileKey.spend,
+                  ], onNeedsYou: _answerAll),
                   const SizedBox(height: 16),
                   Expanded(
                     child: SingleChildScrollView(
@@ -186,7 +195,7 @@ class _DashboardState extends State<Dashboard> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          SectionHead('Needs you', count: r.alerts.length),
+                          NeedsYouHead(onAnswerAll: _answerAll),
                           const SizedBox(height: 10),
                           ...alertQueue(context, onOpen: _showDetail),
                         ],
@@ -338,7 +347,7 @@ class _DashboardState extends State<Dashboard> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       if (r.alerts.isNotEmpty) ...[
-                        SectionHead('Needs you', count: r.alerts.length),
+                        NeedsYouHead(onAnswerAll: _answerAll),
                         const SizedBox(height: 10),
                         ...alertQueue(context, onOpen: _showDetail),
                         const SizedBox(height: 6),
@@ -407,7 +416,7 @@ class _DashboardState extends State<Dashboard> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     if (r.alerts.isNotEmpty) ...[
-                      SectionHead('Needs you', count: r.alerts.length),
+                      NeedsYouHead(onAnswerAll: _answerAll),
                       const SizedBox(height: 10),
                       LayoutBuilder(
                         builder: (context, c) {
@@ -545,10 +554,11 @@ class _DashboardState extends State<Dashboard> {
                 const SizedBox(height: 10),
                 Padding(
                   padding: const EdgeInsets.only(right: 8),
-                  child: const StatTiles(
-                    [TileKey.running, TileKey.need, TileKey.err, TileKey.spend],
+                  child: StatTiles(
+                    const [TileKey.running, TileKey.need, TileKey.err, TileKey.spend],
                     gap: 6,
                     compact: true,
+                    onNeedsYou: _answerAll,
                   ),
                 ),
               ],
@@ -560,7 +570,7 @@ class _DashboardState extends State<Dashboard> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  SectionHead('Needs you', count: r.alerts.length),
+                  NeedsYouHead(onAnswerAll: _answerAll),
                   const SizedBox(height: 8),
                   ...alertQueue(context, big: true, limit: showAll ? null : 2, onOpen: _showDetail),
                   if (r.alerts.length > 2)
@@ -753,7 +763,12 @@ class _DashboardState extends State<Dashboard> {
                               ],
                             ),
                             const SizedBox(height: 12),
-                            const StatTiles([TileKey.running, TileKey.need, TileKey.spend], gap: 8, compact: true),
+                            StatTiles(
+                              const [TileKey.running, TileKey.need, TileKey.spend],
+                              gap: 8,
+                              compact: true,
+                              onNeedsYou: _answerAll,
+                            ),
                           ],
                         ),
                       ),
@@ -764,7 +779,7 @@ class _DashboardState extends State<Dashboard> {
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               if (r.alerts.isNotEmpty) ...[
-                                SectionHead('Needs you', count: r.alerts.length),
+                                NeedsYouHead(onAnswerAll: _answerAll),
                                 const SizedBox(height: 8),
                                 ...alertQueue(context, limit: 2, onOpen: _showDetail),
                                 if (r.alerts.length > 2) EmptyNote('+${r.alerts.length - 2} more in the queue'),
