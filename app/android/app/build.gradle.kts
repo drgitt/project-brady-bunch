@@ -29,11 +29,24 @@ android {
         versionName = flutter.versionName
     }
 
+    // CI signs with the keystore named by AGENTOS_KEYSTORE_FILE (see
+    // .github/workflows/build-apk.yml), so each new APK installs over the
+    // last one. Local builds without it use the debug key.
+    val ksFile = System.getenv("AGENTOS_KEYSTORE_FILE")
+    signingConfigs {
+        if (!ksFile.isNullOrEmpty()) {
+            create("release") {
+                storeFile = file(ksFile)
+                storePassword = System.getenv("AGENTOS_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("AGENTOS_KEY_ALIAS")
+                keyPassword = System.getenv("AGENTOS_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = if (!ksFile.isNullOrEmpty()) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
         }
     }
 }

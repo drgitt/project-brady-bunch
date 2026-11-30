@@ -1,0 +1,123 @@
+name: Build Android APK
+
+# Every push to main publishes a GitHub release with AgentOS.apk to install on
+# the Pixel. Pull requests build it too and attach it to the run.
+on:
+  push:
+    branches: [main]
+    paths: ['app/**', '.github/workflows/build-apk.yml']
+  pull_request:
+    paths: ['app/**', '.github/workflows/build-apk.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.50.1'
+          cache: true
+
+      # The signing key must stay the same between builds, or Android refuses
+      # to install a new APK over the old one. Best: set the KEYSTORE_BASE64,
+      # KEYSTORE_PASSWORD and KEY_ALIAS secrets. Without them, a key is made on
+      # the first run and kept in the Actions cache (dropped after 7 days with
+      # no builds; then uninstall once and install the new APK).
+      - name: Restore cached signing key
+        uses: actions/cache@v4
+        with:
+          path: ~/.agentos-keystore
+          key: agentos-signing-key-v1
+
+      - name: Set up signing
+        env:
+          KS_B64: ${{ secrets.KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.KEYSTORE_PASSWORD }}
+          KS_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/release.keystore"
+            KS="$RUNNER_TEMP/release.keystore"; PASS="$KS_PASS"; ALIAS="${KS_ALIAS:-agentos}"
+            echo "Using the keystore from secrets"
+          else
+            mkdir -p ~/.agentos-keystore
+            KS=~/.agentos-keystore/release.keystore; PASS=agentos-ci; ALIAS=agentos
+            if [ ! -f "$KS" ]; then
+              keytool -genkeypair -v -keystore "$KS" -storepass "$PASS" -keypass "$PASS" \
+                -alias "$ALIAS" -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Agent OS"
+              echo "Made a new signing key (no secrets set)"
+            else
+              echo "Using the cached signing key"
+            fi
+          fi
+          {
+            echo "AGENTOS_KEYSTORE_FILE=$KS"
+            echo "AGENTOS_KEYSTORE_PASSWORD=$PASS"
+            echo "AGENTOS_KEY_ALIAS=$ALIAS"
+            echo "AGENTOS_KEY_PASSWORD=$PASS"
+          } >> "$GITHUB_ENV"
+
+      - run: flutter pub get
+
+      # Set the SUPABASE_URL and SUPABASE_ANON_KEY secrets for live data;
+      # without them the app runs on demo data.
+      - name: Build APK
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          flutter build apk --release \
+            --build-number=${{ github.run_number }} \
+            --dart-define=SUPABASE_URL="$SUPABASE_URL" \
+            --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY" 2>&1 | tee ../build.log
+          cp build/app/outputs/flutter-apk/app-release.apk ../AgentOS.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AgentOS-apk
+          path: AgentOS.apk
+
+      - name: Publish release
+        if: github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        working-directory: .
+        run: |
+          gh release create "apk-${{ github.run_number }}" AgentOS.apk --latest \
+            --target "${{ github.sha }}" \
+            --title "Agent OS for Android, build ${{ github.run_number }}" \
+            --notes "Open this page on the phone, tap AgentOS.apk, and install. Installs over the previous build."
+
+      # Leaves the end of the build log on the build-logs branch, so it can be
+      # read without the Actions page.
+      - name: Push failure log
+        if: failure()
+        working-directory: .
+        run: |
+          tail -n 250 build.log > /tmp/build-tail.txt 2>/dev/null || echo "no build log" > /tmp/build-tail.txt
+          git config user.name "build-bot"; git config user.email "bot@users.noreply.github.com"
+          git checkout --orphan build-logs
+          git rm -rf . >/dev/null 2>&1 || true
+          cp /tmp/build-tail.txt .
+          git add build-tail.txt
+          git commit -m "APK build ${{ github.run_number }} failed (${{ github.ref_name }})"
+          git push -f origin build-logs

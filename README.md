@@ -35,6 +35,18 @@ flutter run -d windows        # or: -d chrome, an iPad, or the Pixel
 
 On the web you can force a look or layout: `?look=neon&layout=foldOpen` (looks: `base terminal swiss glass brutal cockpit calm tonal fluent neon`; layouts: `pc ipadLandscape ipadPortrait foldClosed foldOpen`).
 
+## Install on the Pixel (no Android tools needed)
+
+GitHub builds the app for you. Every change merged to `main` publishes a new release with **AgentOS.apk** ([Releases](https://github.com/drgitt/project-brady-bunch/releases/latest)).
+
+1. On the phone, open the latest release and tap **AgentOS.apk**.
+2. Allow your browser to install apps when Android asks, then tap **Install**.
+3. Later builds install over the old one.
+
+Optional repository secrets (Settings → Secrets and variables → Actions):
+- `SUPABASE_URL`, `SUPABASE_ANON_KEY`: live data instead of the demo.
+- `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`: your own signing key. Without them the build keeps its own key in the Actions cache, which GitHub drops after 7 days with no builds; then uninstall once and install the new APK.
+
 ## Connect it to your agents
 
 1. **Supabase.** Create a project, then from this folder:
