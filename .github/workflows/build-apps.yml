@@ -1,8 +1,8 @@
 name: Build apps
 
 # Every push to main publishes one GitHub release with AgentOS.apk (Pixel)
-# and AgentOS-windows.zip (Windows PC). Pull requests build both and attach
-# them to the run.
+# and AgentOS-windows.zip (Windows PC), and puts the web app (iPad, from the
+# Home Screen) on GitHub Pages. Pull requests build all three.
 on:
   push:
     branches: [main]
@@ -13,6 +13,8 @@ on:
 
 permissions:
   contents: write
+  pages: write
+  id-token: write
 
 concurrency:
   group: apps-${{ github.ref }}
@@ -165,6 +167,49 @@ jobs:
           git commit -m "Windows build ${{ github.run_number }} failed (${{ github.ref_name }})"
           git push -f origin build-logs-windows
 
+  web:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.50.1'
+          cache: true
+
+      - run: flutter pub get
+
+      # Served from https://<owner>.github.io/<repo>/, hence the base href.
+      - name: Build for the web
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          flutter build web --release \
+            --base-href "/${{ github.event.repository.name }}/" \
+            --dart-define=SUPABASE_URL="$SUPABASE_URL" \
+            --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY"
+
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: app/build/web
+
+  pages:
+    if: github.event_name != 'pull_request'
+    needs: web
+    runs-on: ubuntu-latest
+    # One-time setup: repository Settings > Pages > Source: GitHub Actions.
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v4
+
   release:
     if: github.event_name != 'pull_request'
     needs: [android, windows]
@@ -181,5 +226,7 @@ jobs:
             --repo "${{ github.repository }}" --target "${{ github.sha }}" \
             --title "Agent OS build ${{ github.run_number }}" \
             --notes "Pixel: open this page on the phone, tap AgentOS.apk and install. It installs over the previous build.
+
+          iPad: open https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/ in Safari, tap Share, then Add to Home Screen.
 
           Windows: download AgentOS-windows.zip, unzip it anywhere, and run Agent OS\\AgentOS.exe. Windows SmartScreen may warn because the app is not code-signed: choose More info, then Run anyway."
