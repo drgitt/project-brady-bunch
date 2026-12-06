@@ -1,0 +1,142 @@
+# Setting up Agent OS
+
+This guide takes you from nothing to live agents on every device. You only need a browser, plus a terminal on the PC for the last part. It takes about 30 minutes.
+
+**Contents**
+1. [Install the apps](#1-install-the-apps)
+2. [Create the Supabase project](#2-create-the-supabase-project)
+3. [Add the secrets to GitHub](#3-add-the-secrets-to-github)
+4. [Run "Set up Supabase"](#4-run-set-up-supabase)
+5. [Install the relay on the PC](#5-install-the-relay-on-the-pc)
+6. [Connect your agents](#6-connect-your-agents)
+7. [Grok Bot and other cloud agents](#7-grok-bot-and-other-cloud-agents)
+8. [If something goes wrong](#8-if-something-goes-wrong)
+
+---
+
+## 1. Install the apps
+
+All three apps come from the [latest release](https://github.com/drgitt/project-brady-bunch/releases/latest). Until step 4 is done they show demo data.
+
+- **Pixel Fold:** open the release page on the phone and tap **AgentOS.apk**. When Android asks, allow your browser to install apps, then tap **Install**. Later builds install over the old one.
+- **Windows PC:** download **AgentOS-windows.zip**, unzip it anywhere, and run `Agent OS\AgentOS.exe`. The app isn't code-signed yet, so if SmartScreen warns, click **More info**, then **Run anyway**.
+- **iPad Pro:** open https://drgitt.github.io/project-brady-bunch/ in Safari, then tap **Share** and **Add to Home Screen**. It then opens full screen like an app.
+  - This needs GitHub Pages turned on once: repository **Settings → Pages → Source: GitHub Actions**.
+
+## 2. Create the Supabase project
+
+Supabase is the database the apps and agents talk to. The free plan is enough.
+
+1. Go to [supabase.com/dashboard](https://supabase.com/dashboard) and click **New project**.
+   - Choose any name and region.
+   - Choose a **database password** and save it in your password manager. You need it in step 3.
+   - Leave **Data API** turned on.
+2. Wait a minute or two for the project to finish setting up.
+3. Note the **project ref**: the code in the page address after `/project/`. For `supabase.com/dashboard/project/abcdefghijklmnop`, the ref is `abcdefghijklmnop`.
+4. **Create your login** for the apps:
+   - Go to **Authentication → Users → Add user → Create new user**.
+   - Enter your email and a password, tick **Auto Confirm User**, and click **Create user**.
+5. **Close sign-ups** so nobody else can make an account:
+   - Go to **Authentication → Configuration → Sign In / Providers**.
+   - Turn off **Allow new users to sign up**, then click **Save**.
+6. **Make an access token**, which lets GitHub set up the project for you:
+   - Go to [supabase.com/dashboard/account/tokens](https://supabase.com/dashboard/account/tokens) and click **Generate new token**.
+   - Give it any name (for example "GitHub Agent OS"). Choose the longest expiry offered, or no expiry.
+   - Copy the token now. Supabase shows it only once.
+
+## 3. Add the secrets to GitHub
+
+Open the repository's **Settings → Secrets and variables → Actions** ([direct link](https://github.com/drgitt/project-brady-bunch/settings/secrets/actions)). For each row below, click **New repository secret**, then enter the name exactly as written and paste the value.
+
+| Name | Value |
+|---|---|
+| `SUPABASE_ACCESS_TOKEN` | the token from step 2.6 |
+| `SUPABASE_PROJECT_REF` | the project ref from step 2.3 |
+| `SUPABASE_DB_PASSWORD` | the database password from step 2.1 |
+| `INGEST_TOKEN` | a long random password you make up (use your password manager's generator, 40 or more characters, letters and numbers). Your agents use it to send updates, and you'll type it again in step 5, so save it. |
+
+The repository is public, but secrets aren't: nobody can read them back, not even you. Save `INGEST_TOKEN` in your password manager too.
+
+## 4. Run "Set up Supabase"
+
+1. Open the [Actions tab](https://github.com/drgitt/project-brady-bunch/actions) and click **Set up Supabase** in the list on the left.
+   - It appears only once [PR #4](https://github.com/drgitt/project-brady-bunch/pull/4) is merged, which it now is.
+2. Click **Run workflow**, then the green **Run workflow** button.
+3. Wait about 2 minutes. A green tick means it worked. In that time it:
+   - creates the database tables
+   - deploys the functions
+   - sends a test event
+   - starts a new build of the apps
+4. That new build appears as **Build apps** in the same tab and takes about 10 minutes. When it finishes, install the new release on each device (step 1).
+5. Open an app and sign in with the login from step 2.4. You should see a **relay** card called **Supabase setup check**. That means everything is connected.
+
+If it goes red, open the run and the failed step. Section 8 lists the usual causes.
+
+## 5. Install the relay on the PC
+
+The relay is a small program that agents on the PC call to report what they're doing. It needs **Node.js 20 or newer** ([nodejs.org](https://nodejs.org), LTS version).
+
+Install it wherever your agents run. On Windows that may be two places, and both use the same ref and token:
+
+- **Windows (PowerShell)**, for the Claude Code and Codex desktop apps and anything else that runs on Windows itself. Open PowerShell and run:
+  ```powershell
+  npm install -g https://github.com/drgitt/project-brady-bunch/releases/latest/download/agentos-relay.tgz
+  agentos setup <project ref> <INGEST_TOKEN>
+  ```
+- **WSL (Ubuntu)**, for agents you run inside WSL, such as Claude Code in a WSL terminal. Open your WSL terminal and run the same two commands there.
+
+`agentos setup` saves your settings (in `~/.agentos/config.json`) and sends a test event. If it prints `OK`, that copy of the relay is connected.
+
+PowerShell may refuse with "running scripts is disabled on this system". To fix that, run `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` once, answer **Y**, and try again.
+
+## 6. Connect your agents
+
+`agentos install <agent>` prints a block of settings to paste into that agent. Run it in the same place (PowerShell or WSL) where that agent runs.
+
+| Agent | Command | Where the settings go |
+|---|---|---|
+| Claude Code | `agentos install claude-code` | Merge into `~/.claude/settings.json`, or run `/hooks` in Claude Code |
+| Codex | `agentos install codex` | `~/.codex/config.toml` (and optionally `~/.codex/hooks.json`). On Windows, if Codex can't find `agentos`, use `agentos.cmd` |
+| Cursor | `agentos install cursor` | `~/.cursor/hooks.json` |
+| Grok Build (CLI) | `agentos install grok` | `~/.grok/hooks/agentos.json` |
+| Antigravity CLI | `agentos install antigravity` | `~/.gemini/config/hooks.json` |
+| Hermes | `agentos install hermes` | Copy `relay/hermes/agentos` into `~/.hermes/hooks/agentos/` |
+
+On Windows, `~` means your user folder, for example `C:\Users\you`.
+
+Restart the agent after you add the settings. Its card appears in the apps the next time it starts a session.
+
+Claude Code approvals then appear in the apps, and your answer goes back to the agent. If you don't answer within 10 minutes, Claude Code asks in the terminal as usual.
+
+## 7. Grok Bot and other cloud agents
+
+Cloud agents don't run on your PC, so the relay can't see them. Instead, they report into Agent OS themselves through its MCP server. You set this up once per Bot.
+
+**Grok Bot**
+1. Ask the Bot to add an MCP server with these settings:
+   - **URL:** `https://<project ref>.supabase.co/functions/v1/mcp?agent=grok-bot`
+   - **Transport:** Streamable HTTP
+   - **Header:** `Authorization: Bearer <INGEST_TOKEN>`
+2. Add this to the Bot's instructions, and to each routine:
+   > Use the agent-os tools: call report_progress with bot "&lt;Bot name&gt;" when a task starts, at each major step, and when it finishes or fails. When you need a decision from me, call ask_user instead of guessing.
+3. The Bot's card appears the first time it reports. When the Bot asks a question with `ask_user`, it appears in **Needs you**, and your answer goes back to the Bot.
+
+Limits:
+- A Bot reports only when it follows those instructions. A run that crashes first just goes quiet on its card.
+- Grok's own approval prompts stay in the Grok app.
+
+**Meta Muse** can't be tracked properly yet. Meta offers no way to read Muse's status from outside and no setting for connecting it to tools like this. You can ask Muse to connect to the same URL with `?agent=muse`, but Meta doesn't document this and Muse asks your permission for every update. A third-party service could reach Muse, but it would need your Muse password, so Agent OS doesn't use it.
+
+## 8. If something goes wrong
+
+| What you see | What to do |
+|---|---|
+| "Set up Supabase" says a secret is missing | Check the names in step 3. They must match exactly, in capitals. |
+| It fails at **Link the project** or **Create or update the tables** | Check `SUPABASE_PROJECT_REF` and `SUPABASE_DB_PASSWORD`. To change the password, go to Supabase **Project Settings → Database → Reset database password**, then update the secret. |
+| It fails at **Check the function answers** with HTTP 401 | The function didn't get the token. Run the workflow again. |
+| The apps still show demo data | Install the build that finished *after* "Set up Supabase", not an older one. |
+| The app's sign-in says invalid login | Use the user from step 2.4, and make sure **Auto Confirm User** was ticked. |
+| `agentos setup` says it couldn't reach the server | Check the ref and token, and that the PC is online. Events wait in `~/.agentos/spool.jsonl` and go out on the next try. |
+| An agent's card never appears | Restart the agent after pasting its settings, and check you ran `agentos install` and `agentos setup` in the same place (PowerShell or WSL) the agent runs. |
+
+Still stuck? Copy the failed step's red error text into the project chat.
