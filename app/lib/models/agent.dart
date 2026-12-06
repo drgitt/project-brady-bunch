@@ -54,6 +54,8 @@ class AgentKind {
     AgentKind('antigravity', 'Antigravity', 'AG', 0xFFF2A93B),
     AgentKind('hermes', 'Hermes', 'HE', 0xFFB07CFF),
     AgentKind('openclaw', 'OpenClaw', 'OC', 0xFFE5484D),
+    AgentKind('grok-bot', 'Grok Bot', 'GB', 0xFF5A5E68),
+    AgentKind('muse', 'Muse', 'MU', 0xFF0866FF),
   ];
 
   static AgentKind byId(String id) => all.firstWhere(
