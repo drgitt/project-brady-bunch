@@ -33,7 +33,7 @@ jobs:
     steps:
       - uses: supabase/setup-cli@v1
         with:
-          version: latest
+          version: 3.5.0
       - env:
           SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
           REF: ${{ secrets.SUPABASE_PROJECT_REF }}
@@ -43,8 +43,8 @@ jobs:
           if [ -z "$URL$KEY" ] && [ -n "$REF" ] && [ -n "$SUPABASE_ACCESS_TOKEN" ]; then
             URL="https://$REF.supabase.co"
             # The publishable (anon) key is meant to ship inside apps.
-            KEY=$(supabase projects api-keys --project-ref "$REF" -o json \
-              | jq -r '([.[] | select(.type == "publishable")] + [.[] | select(.name == "anon")]) | .[0].api_key // empty')
+            KEY=$(supabase projects api-keys --remote="$REF" -o json \
+              | jq -r '([.[] | select(.type == "publishable")] + [.[] | select(.name == "anon")]) | .[0] | (.api_key // .key // empty)')
           fi
           mkdir -p cfg
           if [ -n "$URL" ] && [ -n "$KEY" ]; then
