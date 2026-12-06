@@ -8,3 +8,7 @@ enable_signup = false
 [functions.ingest]
 # The relay authenticates with INGEST_TOKEN, not a Supabase user JWT.
 verify_jwt = false
+
+[functions.mcp]
+# Cloud agents (Grok Bot, Muse) authenticate with INGEST_TOKEN too.
+verify_jwt = false

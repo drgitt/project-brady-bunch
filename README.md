@@ -75,6 +75,19 @@ No command line needed except the last step on the PC. GitHub sets up Supabase f
 
 Changes to `supabase/` on `main` redeploy by themselves. Prefer your own CLI? `supabase link`, `supabase db push`, `supabase secrets set INGEST_TOKEN=…` and `supabase functions deploy ingest --no-verify-jwt` do the same, and for local runs pass `--dart-define=SUPABASE_URL=… --dart-define=SUPABASE_ANON_KEY=…` to `flutter run`.
 
+## Cloud agents (Grok Bot, Muse)
+
+Agents that run in someone else's cloud don't touch your PC, so the relay can't see them, and neither Grok Bot nor Meta Muse offers an API for reading a run's status. Instead, Agent OS gives them an MCP server to report into: `https://<ref>.supabase.co/functions/v1/mcp`. It has three tools: `report_progress`, `ask_user` (your answer from the app goes back to the agent) and `get_answer`.
+
+**Grok Bot** (supports custom MCP servers by URL):
+1. Ask your Bot to add an MCP server. URL: `https://<ref>.supabase.co/functions/v1/mcp?agent=grok-bot`, transport Streamable HTTP, header `Authorization: Bearer <INGEST_TOKEN>`.
+2. Add to the Bot's instructions (and to each routine): *"Use the agent-os tools: call report_progress with bot "<Bot name>" when a task starts, at each major step, and when it finishes or fails. When you need a decision from me, call ask_user instead of guessing."*
+3. Its card shows up in Agent OS the first time it reports.
+
+Limits: the Bot reports only what it's told to, so a run that crashes before reporting just goes quiet. Grok Bot's own approval prompts stay in the Grok app.
+
+**Meta Muse**: no official way in yet. Muse has no settings screen for adding an MCP server. You can ask it to connect to the URL above with `?agent=muse` (it can write its own MCP client on its computer), but Meta doesn't document this, and each outside request needs your approval in Muse. The third-party useapi.net Muse API would need your Muse password and is not used here.
+
 ## What each agent can do today
 
 | Agent | Live status | Cost | Answer from the app |
@@ -85,6 +98,8 @@ Changes to `supabase/` on `main` redeploy by themselves. Prefer your own CLI? `s
 | Grok Build | Hooks | Not yet | Approvals, same hook shape as Claude Code (check) |
 | Antigravity CLI | Hooks (third-party event names) | Not yet | Not yet |
 | Hermes | Gateway hook (`relay/hermes`) | Not yet | Not yet |
+| Grok Bot | Reports itself through the Agent OS MCP server | Not yet | Questions it asks with `ask_user` |
+| Meta Muse | Not officially possible yet (see Cloud agents) | | |
 | Gemini CLI, Perplexity Agent API, Cursor Cloud Agents, Antigravity managed agent, OpenClaw | Planned: OTLP receiver and cloud pollers | | Cloud agents can take replies through their APIs |
 
 When an agent can't take an answer from the app, its question still appears and the sheet says to answer in the agent itself. A waiting hook gives up after 10 minutes (`AGENTOS_WAIT_SECONDS`) and the agent falls back to its own prompt. If the relay is offline, events queue in `~/.agentos/spool.jsonl` and nothing blocks the agent.

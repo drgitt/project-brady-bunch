@@ -1,6 +1,6 @@
 name: Set up Supabase
 
-# Puts the database tables and the ingest function on your Supabase project,
+# Puts the database tables and the ingest and MCP functions on your Supabase project,
 # checks that the function answers, then rebuilds the apps so they use it.
 # Run it from Actions > "Set up Supabase" > Run workflow. It also runs by
 # itself when supabase/ changes on main.
@@ -73,9 +73,11 @@ jobs:
         if: steps.check.outputs.ready == 'true'
         run: supabase secrets set INGEST_TOKEN="$INGEST_TOKEN" --project-ref "$SUPABASE_PROJECT_REF"
 
-      - name: Deploy the ingest function
+      - name: Deploy the functions
         if: steps.check.outputs.ready == 'true'
-        run: supabase functions deploy ingest --no-verify-jwt --project-ref "$SUPABASE_PROJECT_REF"
+        run: |
+          supabase functions deploy ingest --no-verify-jwt --project-ref "$SUPABASE_PROJECT_REF"
+          supabase functions deploy mcp --no-verify-jwt --project-ref "$SUPABASE_PROJECT_REF"
 
       # Sends one event the way the relay does. It shows up in the apps as a
       # "relay" card named "Supabase setup check".
@@ -99,6 +101,20 @@ jobs:
             echo "::error::The function is up but the database refused the event:"; jq -r '.results[0].error' out.json; exit 1
           fi
           echo "Ingest function is live and wrote to the database."
+
+      # The MCP endpoint that cloud agents such as Grok Bot connect to.
+      - name: Check the MCP endpoint answers
+        if: steps.check.outputs.ready == 'true'
+        run: |
+          url="https://$SUPABASE_PROJECT_REF.supabase.co/functions/v1/mcp?agent=setup-check"
+          code=$(curl -s -o mcp.json -w '%{http_code}' -X POST "$url" \
+            -H "authorization: Bearer $INGEST_TOKEN" -H 'content-type: application/json' \
+            -H 'accept: application/json, text/event-stream' \
+            -d '{"jsonrpc":"2.0","id":1,"method":"tools/list"}')
+          if [ "$code" != 200 ] || ! jq -e '.result.tools | length == 3' mcp.json >/dev/null; then
+            echo "::error::The MCP endpoint answered HTTP $code"; exit 1
+          fi
+          echo "MCP endpoint is live with $(jq -r '[.result.tools[].name] | join(", ")' mcp.json)."
 
       - name: Rebuild the apps with live data
         if: steps.check.outputs.ready == 'true'
