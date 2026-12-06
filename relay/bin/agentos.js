@@ -5,12 +5,13 @@
 //   agentos notify codex <json> Codex `notify` program (JSON as the last argument)
 //   agentos install <agent>     print the hook config to paste into that agent
 //   agentos test                send a test event and print the result
+//   agentos setup <ref|url> <token>  save ~/.agentos/config.json, then test
 //
 // Exits 0 and quickly in every case except a permission request, where it
 // waits (up to AGENTOS_WAIT_SECONDS) for your answer from the app.
 
 import { adapt, AGENTS, permissionDecision } from "../src/adapters.js";
-import { loadConfig, send, waitForAnswer } from "../src/client.js";
+import { ingestUrl, loadConfig, saveConfig, send, waitForAnswer } from "../src/client.js";
 import { snippet } from "../src/install.js";
 
 async function readStdin() {
@@ -55,6 +56,18 @@ async function main(argv) {
     return;
   }
 
+  if (cmd === "setup") {
+    const [target, token] = [agent, rest[0]];
+    if (!target || !token) {
+      console.error("Usage: agentos setup <project-ref or ingest URL> <INGEST_TOKEN>");
+      process.exitCode = 2;
+      return;
+    }
+    const path = saveConfig(cfg.dir, { url: ingestUrl(target), token });
+    console.log(`Saved ${path}`);
+    return main(["test"]);
+  }
+
   if (cmd === "test") {
     const results = await send(cfg, [{
       event_id: crypto.randomUUID(),
@@ -75,6 +88,7 @@ async function main(argv) {
   agentos notify codex <json>
   agentos install <agent>
   agentos test
+  agentos setup <project-ref> <token>
 
 Config: AGENTOS_URL and AGENTOS_TOKEN, or ~/.agentos/config.json {"url","token"}.`);
 }

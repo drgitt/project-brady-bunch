@@ -1,0 +1,107 @@
+name: Set up Supabase
+
+# Puts the database tables and the ingest function on your Supabase project,
+# checks that the function answers, then rebuilds the apps so they use it.
+# Run it from Actions > "Set up Supabase" > Run workflow. It also runs by
+# itself when supabase/ changes on main.
+#
+# Repository secrets it needs (Settings > Secrets and variables > Actions):
+#   SUPABASE_ACCESS_TOKEN  supabase.com > Account > Access Tokens > Generate
+#   SUPABASE_PROJECT_REF   the id in your project's URL (dashboard/project/<ref>)
+#   SUPABASE_DB_PASSWORD   the database password you chose for the project
+#   INGEST_TOKEN           a long random password you make up; the relay on
+#                          your PC uses the same one
+#
+# This repository is public, so its Actions logs are too: nothing here prints
+# a secret.
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['supabase/**', '.github/workflows/deploy-supabase.yml']
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: supabase-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+      SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
+      INGEST_TOKEN: ${{ secrets.INGEST_TOKEN }}
+    steps:
+      - name: Check the secrets are set
+        id: check
+        run: |
+          missing=""
+          for n in SUPABASE_ACCESS_TOKEN SUPABASE_PROJECT_REF SUPABASE_DB_PASSWORD INGEST_TOKEN; do
+            [ -n "${!n}" ] || missing="$missing $n"
+          done
+          if [ -n "$missing" ]; then
+            echo "::warning::Not set up yet. Add these repository secrets:$missing"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            # A manual run should fail loudly; an automatic one just skips.
+            [ "${{ github.event_name }}" = "workflow_dispatch" ] && exit 1 || exit 0
+          fi
+          echo "ready=true" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        if: steps.check.outputs.ready == 'true'
+
+      - uses: supabase/setup-cli@v1
+        if: steps.check.outputs.ready == 'true'
+        with:
+          version: latest
+
+      - name: Link the project
+        if: steps.check.outputs.ready == 'true'
+        run: supabase link --project-ref "$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
+
+      - name: Create or update the tables
+        if: steps.check.outputs.ready == 'true'
+        run: supabase db push --password "$SUPABASE_DB_PASSWORD"
+
+      - name: Give the function its token
+        if: steps.check.outputs.ready == 'true'
+        run: supabase secrets set INGEST_TOKEN="$INGEST_TOKEN" --project-ref "$SUPABASE_PROJECT_REF"
+
+      - name: Deploy the ingest function
+        if: steps.check.outputs.ready == 'true'
+        run: supabase functions deploy ingest --no-verify-jwt --project-ref "$SUPABASE_PROJECT_REF"
+
+      # Sends one event the way the relay does. It shows up in the apps as a
+      # "relay" card named "Supabase setup check".
+      - name: Check the function answers
+        if: steps.check.outputs.ready == 'true'
+        run: |
+          url="https://$SUPABASE_PROJECT_REF.supabase.co/functions/v1/ingest"
+          body=$(jq -nc --arg id "setup-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" --arg ts "$(date -u +%FT%TZ)" \
+            '[{event_id:$id, type:"session.started", agent:"relay", host:"github", session_id:"setup-check",
+               ts:$ts, project:"setup", summary:"Supabase setup check"}]')
+          for i in 1 2 3 4 5 6; do
+            code=$(curl -s -o out.json -w '%{http_code}' -X POST "$url" \
+              -H "authorization: Bearer $INGEST_TOKEN" -H 'content-type: application/json' -d "$body")
+            [ "$code" = 200 ] && break
+            echo "Attempt $i: HTTP $code"; sleep 10
+          done
+          if [ "$code" != 200 ]; then
+            echo "::error::The ingest function answered HTTP $code"; jq -c '{error}' out.json 2>/dev/null; exit 1
+          fi
+          if jq -e '.results[0].error' out.json >/dev/null; then
+            echo "::error::The function is up but the database refused the event:"; jq -r '.results[0].error' out.json; exit 1
+          fi
+          echo "Ingest function is live and wrote to the database."
+
+      - name: Rebuild the apps with live data
+        if: steps.check.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run build-apps.yml --repo "${{ github.repository }}" --ref main

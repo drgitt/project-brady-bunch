@@ -45,32 +45,35 @@ GitHub builds the apps. Every change merged to `main` updates the web app and pu
 - **iPad Pro**: the web app at https://drgitt.github.io/project-brady-bunch/. Open it in Safari, tap **Share → Add to Home Screen**, and it opens full screen like an app. (One-time setup: Settings → Pages → Source: **GitHub Actions**.)
 - **AgentOS-windows.zip** for the PC: unzip anywhere and run `Agent OS\AgentOS.exe`. The app isn't code-signed, so SmartScreen may warn: **More info → Run anyway**.
 
+The apps run on demo data until Supabase is set up (next section); after that, every build connects to it automatically.
+
 Optional repository secrets (Settings → Secrets and variables → Actions):
-- `SUPABASE_URL`, `SUPABASE_ANON_KEY`: live data instead of the demo.
 - `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`: your own Android signing key. Without them the build keeps its own key in the Actions cache, which GitHub drops after 7 days with no builds; then uninstall once and install the new APK.
 
 ## Connect it to your agents
 
-1. **Supabase.** Create a project, then from this folder:
+No command line needed except the last step on the PC. GitHub sets up Supabase for you.
+
+1. **Create a Supabase project** at [supabase.com/dashboard](https://supabase.com/dashboard) (the free plan is enough). Choose a database password and keep it. Leave the Data API on.
+2. **Create your user.** Authentication → Users → **Add user → Create new user**, with your email and a password, and tick **Auto Confirm User**. Then, under Authentication → Sign In / Providers, turn off **Allow new users to sign up**.
+3. **Make an access token.** Account (top right) → **Access Tokens → Generate new token**.
+4. **Add four repository secrets** (GitHub: Settings → Secrets and variables → Actions → New repository secret):
+   | Name | Value |
+   |---|---|
+   | `SUPABASE_ACCESS_TOKEN` | the token from step 3 |
+   | `SUPABASE_PROJECT_REF` | the id in your project's address: `supabase.com/dashboard/project/<this part>` |
+   | `SUPABASE_DB_PASSWORD` | the database password from step 1 |
+   | `INGEST_TOKEN` | a long random password you make up (a password manager's generator is ideal). The relay uses it too. |
+5. **Run the setup.** Actions → **Set up Supabase** → **Run workflow**. It creates the tables, deploys the ingest function, sends a test event, and starts a new build of the apps. When that build finishes (about 10 minutes), install the new release; the apps ask you to sign in with the user from step 2 and show a "relay · Supabase setup check" card.
+6. **Relay on the PC** (needs [Node.js 20+](https://nodejs.org)). In a terminal:
    ```sh
-   supabase link --project-ref <ref>
-   supabase db push
-   supabase secrets set INGEST_TOKEN=$(openssl rand -hex 32)
-   supabase functions deploy ingest --no-verify-jwt
-   ```
-   In Auth, keep sign-ups off and create your one user.
-2. **App.** Build with your project's URL and publishable (anon) key:
-   ```sh
-   flutter run --dart-define=SUPABASE_URL=https://<ref>.supabase.co --dart-define=SUPABASE_ANON_KEY=<key>
-   ```
-3. **Relay**, on each machine where agents run (the Windows PC):
-   ```sh
-   cd relay && npm install -g .
-   # ~/.agentos/config.json
-   { "url": "https://<ref>.supabase.co/functions/v1/ingest", "token": "<INGEST_TOKEN>" }
-   agentos test
+   npm install -g https://github.com/drgitt/project-brady-bunch/releases/latest/download/agentos-relay.tgz
+   agentos setup <SUPABASE_PROJECT_REF> <INGEST_TOKEN>
    agentos install claude-code   # prints the hook config to paste; also codex, cursor, grok, antigravity, hermes
    ```
+   `agentos setup` saves `~/.agentos/config.json` and sends a test event.
+
+Changes to `supabase/` on `main` redeploy by themselves. Prefer your own CLI? `supabase link`, `supabase db push`, `supabase secrets set INGEST_TOKEN=…` and `supabase functions deploy ingest --no-verify-jwt` do the same, and for local runs pass `--dart-define=SUPABASE_URL=… --dart-define=SUPABASE_ANON_KEY=…` to `flutter run`.
 
 ## What each agent can do today
 
@@ -90,7 +93,7 @@ When an agent can't take an answer from the app, its question still appears and 
 
 ```sh
 cd app && flutter test        # 65 tests: every look × every layout, settings, answering, Answer all
-cd relay && npm test          # 9 tests: adapters, waiting for an answer, offline spool
+cd relay && npm test          # 10 tests: adapters, waiting for an answer, offline spool
 ```
 
 The SQL in `supabase/migrations` was exercised against Postgres 16; the edge function type-checks with `deno check`.
