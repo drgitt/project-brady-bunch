@@ -1,7 +1,7 @@
 // Sends events to the ingest endpoint. Never blocks an agent for long:
 // failures go to a local spool that the next call flushes.
 
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, unlinkSync } from "node:fs";
+import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, unlinkSync, writeFileSync } from "node:fs";
 import { homedir, hostname } from "node:os";
 import { join } from "node:path";
 
@@ -24,6 +24,26 @@ export function loadConfig(env = process.env) {
     waitSeconds: Number(env.AGENTOS_WAIT_SECONDS ?? file.waitSeconds ?? 600),
     timeoutMs: Number(env.AGENTOS_TIMEOUT_MS ?? file.timeoutMs ?? 2500),
   };
+}
+
+/** A Supabase project ref ("abcd1234") or a full URL, as the ingest URL. */
+export function ingestUrl(target) {
+  if (/^https?:\/\//.test(target)) return target.replace(/\/+$/, "");
+  return `https://${target}.supabase.co/functions/v1/ingest`;
+}
+
+/** Writes config.json, keeping any other settings already in it. */
+export function saveConfig(dir, values) {
+  mkdirSync(dir, { recursive: true });
+  const path = join(dir, "config.json");
+  let old = {};
+  try {
+    old = JSON.parse(readFileSync(path, "utf8"));
+  } catch {
+    /* new file */
+  }
+  writeFileSync(path, JSON.stringify({ ...old, ...values }, null, 2) + "\n", { mode: 0o600 });
+  return path;
 }
 
 async function post(cfg, events) {

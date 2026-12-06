@@ -6,9 +6,9 @@ name: Build apps
 on:
   push:
     branches: [main]
-    paths: ['app/**', '.github/workflows/build-apps.yml']
+    paths: ['app/**', 'relay/**', '.github/workflows/build-apps.yml']
   pull_request:
-    paths: ['app/**', '.github/workflows/build-apps.yml']
+    paths: ['app/**', 'relay/**', '.github/workflows/build-apps.yml']
   workflow_dispatch:
 
 permissions:
@@ -21,7 +21,47 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Where the apps find Supabase. From the SUPABASE_ACCESS_TOKEN and
+  # SUPABASE_PROJECT_REF secrets (see deploy-supabase.yml), or from
+  # SUPABASE_URL and SUPABASE_ANON_KEY if you set those instead. With
+  # neither, the apps run on demo data.
+  # The values are handed over as a file, not job outputs: GitHub drops
+  # outputs that contain a secret (the project ref is one), and the URL and
+  # publishable key are meant to ship inside the apps anyway.
+  supabase:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: supabase/setup-cli@v1
+        with:
+          version: latest
+      - env:
+          SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+          REF: ${{ secrets.SUPABASE_PROJECT_REF }}
+          URL: ${{ secrets.SUPABASE_URL }}
+          KEY: ${{ secrets.SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$URL$KEY" ] && [ -n "$REF" ] && [ -n "$SUPABASE_ACCESS_TOKEN" ]; then
+            URL="https://$REF.supabase.co"
+            # The publishable (anon) key is meant to ship inside apps.
+            KEY=$(supabase projects api-keys --project-ref "$REF" -o json \
+              | jq -r '([.[] | select(.type == "publishable")] + [.[] | select(.name == "anon")]) | .[0].api_key // empty')
+          fi
+          mkdir -p cfg
+          if [ -n "$URL" ] && [ -n "$KEY" ]; then
+            echo "Apps will use your Supabase project"
+            printf '%s' "$URL" > cfg/url; printf '%s' "$KEY" > cfg/key
+          else
+            echo "::notice::No Supabase project configured: the apps run on demo data."
+            : > cfg/url; : > cfg/key
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: supabase-config
+          path: cfg
+          retention-days: 1
+
   android:
+    needs: supabase
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -79,15 +119,17 @@ jobs:
             echo "AGENTOS_KEY_PASSWORD=$PASS"
           } >> "$GITHUB_ENV"
 
+      - uses: actions/download-artifact@v4
+        with:
+          name: supabase-config
+          path: ${{ runner.temp }}/supabase-config
+
       - run: flutter pub get
 
-      # Set the SUPABASE_URL and SUPABASE_ANON_KEY secrets for live data;
-      # without them the app runs on demo data.
       - name: Build APK
-        env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: |
+          SUPABASE_URL=$(cat "$RUNNER_TEMP/supabase-config/url")
+          SUPABASE_ANON_KEY=$(cat "$RUNNER_TEMP/supabase-config/key")
           flutter build apk --release \
             --build-number=${{ github.run_number }} \
             --dart-define=SUPABASE_URL="$SUPABASE_URL" \
@@ -115,6 +157,7 @@ jobs:
           git push -f origin build-logs-android
 
   windows:
+    needs: supabase
     runs-on: windows-latest
     defaults:
       run:
@@ -129,13 +172,17 @@ jobs:
           flutter-version: '3.50.1'
           cache: true
 
+      - uses: actions/download-artifact@v4
+        with:
+          name: supabase-config
+          path: ${{ runner.temp }}/supabase-config
+
       - run: flutter pub get
 
       - name: Build for Windows
-        env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: |
+          SUPABASE_URL=$(cat "$RUNNER_TEMP/supabase-config/url")
+          SUPABASE_ANON_KEY=$(cat "$RUNNER_TEMP/supabase-config/key")
           flutter build windows --release \
             --build-number=${{ github.run_number }} \
             --dart-define=SUPABASE_URL="$SUPABASE_URL" \
@@ -168,6 +215,7 @@ jobs:
           git push -f origin build-logs-windows
 
   web:
+    needs: supabase
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -181,14 +229,18 @@ jobs:
           flutter-version: '3.50.1'
           cache: true
 
+      - uses: actions/download-artifact@v4
+        with:
+          name: supabase-config
+          path: ${{ runner.temp }}/supabase-config
+
       - run: flutter pub get
 
       # Served from https://<owner>.github.io/<repo>/, hence the base href.
       - name: Build for the web
-        env:
-          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
-          SUPABASE_ANON_KEY: ${{ secrets.SUPABASE_ANON_KEY }}
         run: |
+          SUPABASE_URL=$(cat "$RUNNER_TEMP/supabase-config/url")
+          SUPABASE_ANON_KEY=$(cat "$RUNNER_TEMP/supabase-config/key")
           flutter build web --release \
             --base-href "/${{ github.event.repository.name }}/" \
             --dart-define=SUPABASE_URL="$SUPABASE_URL" \
@@ -215,14 +267,21 @@ jobs:
     needs: [android, windows]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+        with:
+          path: src
       - uses: actions/download-artifact@v4
         with:
           merge-multiple: true
+      # The relay as one file, for: npm install -g <release url>/agentos-relay.tgz
+      - name: Pack the relay
+        run: |
+          cd src/relay && npm pack --silent && mv agentos-relay-*.tgz ../../agentos-relay.tgz
       - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "build-${{ github.run_number }}" AgentOS.apk AgentOS-windows.zip --latest \
+          gh release create "build-${{ github.run_number }}" AgentOS.apk AgentOS-windows.zip agentos-relay.tgz --latest \
             --repo "${{ github.repository }}" --target "${{ github.sha }}" \
             --title "Agent OS build ${{ github.run_number }}" \
             --notes "Pixel: open this page on the phone, tap AgentOS.apk and install. It installs over the previous build.

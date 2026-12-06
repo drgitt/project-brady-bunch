@@ -150,3 +150,14 @@ test("garbage on stdin never fails the hook", async () => {
   assert.equal(code, 0);
   assert.equal(out, "");
 });
+
+test("setup saves the config from a project ref and runs the test", async () => {
+  const home = mkdtempSync(join(tmpdir(), "agentos-"));
+  const { code, out } = await run(["setup", "abcd1234", "tok"], "", { AGENTOS_HOME: home, AGENTOS_TIMEOUT_MS: "300", AGENTOS_URL: "http://127.0.0.1:9/ingest" });
+  assert.equal(code, 0);
+  const cfg = JSON.parse(readFileSync(join(home, "config.json"), "utf8"));
+  assert.equal(cfg.url, "https://abcd1234.supabase.co/functions/v1/ingest");
+  assert.equal(cfg.token, "tok");
+  assert.match(out, /Saved/);
+});
+
