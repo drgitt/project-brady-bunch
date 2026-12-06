@@ -51,6 +51,8 @@ Optional repository secrets (Settings → Secrets and variables → Actions):
 
 ## Connect it to your agents
 
+**Shortcut:** after creating the Supabase project, `node scripts/setup.mjs --project-ref <ref>` does steps 1 and 3 below (backend, relay, Claude Code hooks) and prints what's left for step 2. Safe to re-run; `--relay-only` sets up another machine against the same backend.
+
 1. **Supabase.** Create a project, then from this folder:
    ```sh
    supabase link --project-ref <ref>
