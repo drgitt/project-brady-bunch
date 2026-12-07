@@ -69,6 +69,8 @@ async function main(argv) {
   }
 
   if (cmd === "test") {
+    // A function that hasn't run for a while takes a few seconds to wake.
+    cfg.timeoutMs = Math.max(cfg.timeoutMs, 20000);
     const results = await send(cfg, [{
       event_id: crypto.randomUUID(),
       type: "session.started",
@@ -78,7 +80,19 @@ async function main(argv) {
       ts: new Date().toISOString(),
       summary: "relay test event",
     }]);
-    console.log(results ? `OK: ${JSON.stringify(results)}` : `Could not reach ${cfg.url || "(AGENTOS_URL not set)"}; event spooled.`);
+    if (results) {
+      const failed = results.find((r) => r?.error);
+      if (failed) {
+        console.log(`Reached ${cfg.url}, but the database refused the event: ${failed.error}`);
+        console.log("Run Set up Supabase in GitHub Actions, then try `agentos test` again.");
+        process.exitCode = 1;
+      } else {
+        console.log(`OK: ${JSON.stringify(results)}`);
+      }
+    } else {
+      console.log(`Could not reach ${cfg.url || "(AGENTOS_URL not set)"}: ${cfg.lastError ?? "no URL or token saved"}. Event spooled.`);
+      process.exitCode = 1;
+    }
     return;
   }
 

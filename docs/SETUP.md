@@ -136,7 +136,8 @@ Limits:
 | It fails at **Check the function answers** with HTTP 401 | The function didn't get the token. Run the workflow again. |
 | The apps still show demo data | Install the build that finished *after* "Set up Supabase", not an older one. |
 | The app's sign-in says invalid login | Use the user from step 2.4, and make sure **Auto Confirm User** was ticked. |
-| `agentos setup` says it couldn't reach the server | Check the ref and token, and that the PC is online. Events wait in `~/.agentos/spool.jsonl` and go out on the next try. |
+| `agentos setup` says it couldn't reach the server | The message ends with the reason. **401**: the token you typed doesn't match the `INGEST_TOKEN` secret, so run `agentos setup` again with the same value. **404**: run "Set up Supabase" first. **No answer** or **network error**: check the PC is online, then run `agentos test`. Events wait in `~/.agentos/spool.jsonl` and go out on the next try. |
+| `agentos setup` says the database refused the event | Run "Set up Supabase" in Actions (it adds the database permissions), then `agentos test`. |
 | An agent's card never appears | Restart the agent after pasting its settings, and check you ran `agentos install` and `agentos setup` in the same place (PowerShell or WSL) the agent runs. |
 
 Still stuck? Copy the failed step's red error text into the project chat.
