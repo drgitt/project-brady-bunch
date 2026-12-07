@@ -59,6 +59,14 @@ Deno.serve(async (req) => {
 
   const results = [];
   for (const e of events) {
+    const ev = e as { event_id?: string; type?: string; agent?: string; host?: string; session_id?: string };
+    if (ev?.type === "session.removed") {
+      // Takes a card off the board, e.g. after a setup check.
+      const id = `${ev.agent ?? "unknown"}:${ev.host ?? ""}:${ev.session_id ?? "default"}`;
+      const { error } = await db.from("sessions").delete().eq("id", id);
+      results.push({ event_id: ev.event_id, ...(error ? { error: error.message } : { removed: id }) });
+      continue;
+    }
     const { data, error } = await db.rpc("ingest_event", { e });
     if (error) {
       results.push({ event_id: (e as { event_id?: string })?.event_id, error: error.message });

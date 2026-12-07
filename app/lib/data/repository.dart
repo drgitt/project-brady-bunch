@@ -30,6 +30,12 @@ abstract class AgentRepository extends ChangeNotifier {
 
   Future<void> setPaused(String sessionId, bool paused);
 
+  /// Removes one agent's card, with its alerts and feed lines.
+  Future<void> removeSession(String sessionId);
+
+  /// Removes every card. An agent that reports again gets a new card.
+  Future<void> clearBoard();
+
   AgentSession? session(String id) {
     for (final s in sessions) {
       if (s.id == id) return s;

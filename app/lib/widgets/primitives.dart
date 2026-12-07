@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -797,4 +798,56 @@ class _ScanPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_) => false;
+}
+
+/// A button that asks for a second tap before doing something that can't be
+/// undone. The first tap changes its label to [confirmLabel]; it resets after
+/// a few seconds.
+class ConfirmButton extends StatefulWidget {
+  const ConfirmButton(this.label, {super.key, required this.confirmLabel, required this.onConfirmed});
+  final String label, confirmLabel;
+  final Future<void> Function() onConfirmed;
+
+  @override
+  State<ConfirmButton> createState() => _ConfirmButtonState();
+}
+
+class _ConfirmButtonState extends State<ConfirmButton> {
+  bool _armed = false;
+  bool _busy = false;
+  Timer? _reset;
+
+  @override
+  void dispose() {
+    _reset?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _tap() async {
+    if (_busy) return;
+    if (!_armed) {
+      setState(() => _armed = true);
+      _reset?.cancel();
+      _reset = Timer(const Duration(seconds: 4), () {
+        if (mounted) setState(() => _armed = false);
+      });
+      return;
+    }
+    _reset?.cancel();
+    setState(() => _busy = true);
+    try {
+      await widget.onConfirmed();
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _armed = false;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      LookButton(_armed ? widget.confirmLabel : widget.label, danger: true, onPressed: _busy ? null : _tap);
 }

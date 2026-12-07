@@ -517,9 +517,12 @@ class FeedList extends StatelessWidget {
 }
 
 class AgentDetail extends StatelessWidget {
-  const AgentDetail(this.s, {super.key, this.onClose, this.showFeed = false, this.big = false, this.statCols = 4});
+  const AgentDetail(this.s, {super.key, this.onClose, this.onRemoved, this.showFeed = false, this.big = false, this.statCols = 4});
   final AgentSession s;
   final VoidCallback? onClose;
+
+  /// Called after this card is removed; defaults to [onClose].
+  final VoidCallback? onRemoved;
   final bool showFeed, big;
   final int statCols;
 
@@ -535,6 +538,14 @@ class AgentDetail extends StatelessWidget {
       if (s.status == AgentStatus.paused)
         LookButton('Resume', primary: true, onPressed: () => repo.setPaused(s.id, false)),
       LookButton('Open in ${s.agent.name}', onPressed: null),
+      ConfirmButton(
+        'Remove card',
+        confirmLabel: 'Tap again to remove',
+        onConfirmed: () async {
+          await repo.removeSession(s.id);
+          (onRemoved ?? onClose)?.call();
+        },
+      ),
     ];
     Widget stat(String k, String v) => Panel(
       kind: PanelKind.stat,

@@ -395,6 +395,24 @@ class MockRepository extends AgentRepository {
   }
 
   @override
+  Future<void> removeSession(String sessionId) async {
+    _sessions.removeWhere((s) => s.id == sessionId);
+    _alerts.removeWhere((a) => a.sessionId == sessionId);
+    _feed.removeWhere((f) => f.sessionId == sessionId);
+    notifyListeners();
+  }
+
+  @override
+  Future<void> clearBoard() async {
+    _timer?.cancel();
+    _sessions.clear();
+    _alerts.clear();
+    _feed.clear();
+    _finished.clear();
+    notifyListeners();
+  }
+
+  @override
   void dispose() {
     _timer?.cancel();
     super.dispose();

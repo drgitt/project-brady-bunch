@@ -152,6 +152,51 @@ void main() {
     repo.dispose();
   });
 
+  testWidgets('settings clears every card after a second tap', (tester) async {
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final repo = MockRepository(tick: Duration.zero, seed: 3);
+    await tester.pumpWidget(AgentOsApp(settings: AppSettings.memory(), repo: repo, forceLayout: LayoutKind.pc));
+    await tester.pump();
+    expect(repo.sessions, isNotEmpty);
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pump(const Duration(milliseconds: 300));
+    final clear = find.text('Clear all agent cards');
+    await tester.ensureVisible(clear);
+    await tester.tap(clear);
+    await tester.pump();
+    expect(repo.sessions, isNotEmpty);
+    await tester.tap(find.textContaining('Tap again to clear'));
+    await tester.pump();
+    expect(repo.sessions, isEmpty);
+    expect(repo.alerts, isEmpty);
+    expect(repo.feed, isEmpty);
+    repo.dispose();
+  });
+
+  testWidgets('an agent\'s card can be removed from its detail', (tester) async {
+    tester.view.physicalSize = const Size(412, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final repo = MockRepository(tick: Duration.zero, seed: 4);
+    await tester.pumpWidget(AgentOsApp(settings: AppSettings.memory(), repo: repo, forceLayout: LayoutKind.foldClosed));
+    await tester.pump();
+    final before = repo.sessions.length;
+    await tester.ensureVisible(find.text('Claude Code').first);
+    await tester.tap(find.text('Claude Code').first);
+    await tester.pump();
+    final remove = find.text('Remove card');
+    await tester.ensureVisible(remove);
+    await tester.tap(remove);
+    await tester.pump();
+    await tester.tap(find.text('Tap again to remove'));
+    await tester.pump();
+    expect(repo.sessions.length, before - 1);
+    expect(find.text('‹ Back'), findsNothing);
+    repo.dispose();
+  });
+
   testWidgets('tapping an agent on the folded phone opens its detail', (tester) async {
     tester.view.physicalSize = const Size(412, 900);
     tester.view.devicePixelRatio = 1;

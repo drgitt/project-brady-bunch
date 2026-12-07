@@ -123,6 +123,26 @@ class SupabaseRepository extends AgentRepository {
     await client.from('commands').insert({'session_id': sessionId, 'command': paused ? 'pause' : 'resume'});
   }
 
+  void _dropLocal(bool Function(String sessionId) gone) {
+    _sessions = _sessions.where((s) => !gone(s.id)).toList();
+    _alerts = _alerts.where((a) => !gone(a.sessionId)).toList();
+    _feed = _feed.where((f) => !gone(f.sessionId)).toList();
+    notifyListeners();
+  }
+
+  @override
+  Future<void> removeSession(String sessionId) async {
+    await client.from('sessions').delete().eq('id', sessionId);
+    _dropLocal((id) => id == sessionId);
+  }
+
+  @override
+  Future<void> clearBoard() async {
+    await client.from('sessions').delete().neq('id', '');
+    _finished = [];
+    _dropLocal((_) => true);
+  }
+
   @override
   void dispose() {
     for (final s in _subs) {
