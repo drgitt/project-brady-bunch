@@ -123,8 +123,11 @@ jobs:
           fi
           echo "MCP endpoint is live with $(jq -r '[.result.tools[].name] | join(", ")' mcp.json)."
 
+      # Only after a manual run (first setup, or new secrets). On a push to
+      # main, Build apps already runs for app changes; a second build of the
+      # same commit used to cancel the first.
       - name: Rebuild the apps with live data
-        if: steps.check.outputs.ready == 'true'
+        if: steps.check.outputs.ready == 'true' && github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run build-apps.yml --repo "${{ github.repository }}" --ref main

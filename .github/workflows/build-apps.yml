@@ -16,9 +16,11 @@ permissions:
   pages: write
   id-token: write
 
+# Pull requests: a new push replaces the running build. Main: builds queue,
+# so every merge still ends in a release instead of being cancelled.
 concurrency:
   group: apps-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   # Where the apps find Supabase. From the SUPABASE_ACCESS_TOKEN and
