@@ -8,6 +8,9 @@ import '../widgets/primitives.dart';
 
 /// Settings: look picker, interruptions, PC list style.
 /// Shown as a centred dialog on large screens and full screen on the phone.
+/// The release number (build-N), set by the GitHub build.
+const appBuild = String.fromEnvironment('APP_BUILD');
+
 class SettingsPanel extends StatelessWidget {
   const SettingsPanel({super.key, required this.onClose, this.fullScreen = false});
   final VoidCallback onClose;
@@ -165,6 +168,11 @@ class SettingsPanel extends StatelessWidget {
               live: repo.isLive,
             ),
           ],
+        ),
+        const SizedBox(height: 4),
+        Text(
+          appBuild.isEmpty ? 'Local build' : 'App build $appBuild',
+          style: context.mono(size: 12, c: p.ink3),
         ),
         const SizedBox(height: 10),
         Align(
