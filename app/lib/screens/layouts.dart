@@ -697,7 +697,7 @@ class _DashboardState extends State<Dashboard> {
                     Expanded(
                       child: SingleChildScrollView(
                         padding: const EdgeInsets.fromLTRB(16, 6, 16, 30),
-                        child: AgentDetail(sel, showFeed: true, big: true, statCols: 2),
+                        child: AgentDetail(sel, onRemoved: _close, showFeed: true, big: true, statCols: 2),
                       ),
                     ),
                   ],

@@ -71,7 +71,7 @@ async function main(argv) {
   if (cmd === "test") {
     // A function that hasn't run for a while takes a few seconds to wake.
     cfg.timeoutMs = Math.max(cfg.timeoutMs, 20000);
-    const results = await send(cfg, [{
+    const testEvent = {
       event_id: crypto.randomUUID(),
       type: "session.started",
       agent: "relay",
@@ -79,7 +79,8 @@ async function main(argv) {
       session_id: "test",
       ts: new Date().toISOString(),
       summary: "relay test event",
-    }]);
+    };
+    const results = await send(cfg, [testEvent]);
     if (results) {
       const failed = results.find((r) => r?.error);
       if (failed) {
@@ -88,6 +89,8 @@ async function main(argv) {
         process.exitCode = 1;
       } else {
         console.log(`OK: ${JSON.stringify(results)}`);
+        // Don't leave a test card on the board.
+        await send(cfg, [{ ...testEvent, event_id: crypto.randomUUID(), type: "session.removed" }]);
       }
     } else {
       console.log(`Could not reach ${cfg.url || "(AGENTOS_URL not set)"}: ${cfg.lastError ?? "no URL or token saved"}. Event spooled.`);

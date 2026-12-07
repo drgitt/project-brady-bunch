@@ -83,7 +83,7 @@ jobs:
           supabase functions deploy mcp --no-verify-jwt --use-api --remote="$SUPABASE_PROJECT_REF" --yes
 
       # Sends one event the way the relay does. It shows up in the apps as a
-      # "relay" card named "Supabase setup check".
+      # "relay" card named "Supabase setup check", then removes it again.
       - name: Check the function answers
         if: steps.check.outputs.ready == 'true'
         run: |
@@ -104,6 +104,10 @@ jobs:
             echo "::error::The function is up but the database refused the event:"; jq -r '.results[0].error' out.json; exit 1
           fi
           echo "Ingest function is live and wrote to the database."
+          # Take the check's card off the board again.
+          curl -s -o /dev/null -X POST "$url" -H "authorization: Bearer $INGEST_TOKEN" -H 'content-type: application/json' \
+            -d "$(jq -nc --arg id "setup-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-done" \
+              '[{event_id:$id, type:"session.removed", agent:"relay", host:"github", session_id:"setup-check"}]')" || true
 
       # The MCP endpoint that cloud agents such as Grok Bot connect to.
       - name: Check the MCP endpoint answers

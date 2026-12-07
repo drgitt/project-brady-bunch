@@ -134,6 +134,7 @@ Limits:
 | "Set up Supabase" says a secret is missing | Check the names in step 3. They must match exactly, in capitals. |
 | It fails at **Link the project** or **Create or update the tables** | Check `SUPABASE_PROJECT_REF` and `SUPABASE_DB_PASSWORD`. To change the password, go to Supabase **Project Settings → Database → Reset database password**, then update the secret. |
 | It fails at **Check the function answers** with HTTP 401 | The function didn't get the token. Run the workflow again. |
+| The board has cards you don't want | Open the card and tap **Remove card** twice, or use **Settings → Clear all agent cards**. An agent that reports again gets a new card. |
 | The apps still show demo data | Install the build that finished *after* "Set up Supabase", not an older one. |
 | The app's sign-in says invalid login | Use the user from step 2.4, and make sure **Auto Confirm User** was ticked. |
 | `agentos setup` says it couldn't reach the server | The message ends with the reason. **401**: the token you typed doesn't match the `INGEST_TOKEN` secret, so run `agentos setup` again with the same value. **404**: run "Set up Supabase" first. **No answer** or **network error**: check the PC is online, then run `agentos test`. Events wait in `~/.agentos/spool.jsonl` and go out on the next try. |

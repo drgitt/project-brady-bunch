@@ -166,7 +166,16 @@ class SettingsPanel extends StatelessWidget {
             ),
           ],
         ),
-        if (repo is MockRepository) ...[
+        const SizedBox(height: 10),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: ConfirmButton(
+            'Clear all agent cards',
+            confirmLabel: 'Tap again to clear ${repo.sessions.length} cards',
+            onConfirmed: repo.clearBoard,
+          ),
+        ),
+        if (repo is MockRepository && repo.sessions.isNotEmpty) ...[
           const SizedBox(height: 10),
           Align(
             alignment: Alignment.centerLeft,
