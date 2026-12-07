@@ -53,31 +53,34 @@ jobs:
           fi
           echo "ready=true" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         if: steps.check.outputs.ready == 'true'
 
-      - uses: supabase/setup-cli@v1
+      # Pinned: CLI 3 changed how commands pick the remote project.
+      - uses: supabase/setup-cli@v3
         if: steps.check.outputs.ready == 'true'
         with:
-          version: latest
+          version: 3.5.0
 
       - name: Link the project
         if: steps.check.outputs.ready == 'true'
-        run: supabase link --project-ref "$SUPABASE_PROJECT_REF" --password "$SUPABASE_DB_PASSWORD"
+        run: supabase link --project-ref "$SUPABASE_PROJECT_REF"
 
+      # Bare --remote means the linked project, which link set up to go
+      # through Supabase's IPv4 pooler (GitHub's runners have no IPv6).
       - name: Create or update the tables
         if: steps.check.outputs.ready == 'true'
-        run: supabase db push --password "$SUPABASE_DB_PASSWORD"
+        run: supabase db push --remote --password "$SUPABASE_DB_PASSWORD" --yes
 
       - name: Give the function its token
         if: steps.check.outputs.ready == 'true'
-        run: supabase secrets set INGEST_TOKEN="$INGEST_TOKEN" --project-ref "$SUPABASE_PROJECT_REF"
+        run: supabase secrets set INGEST_TOKEN="$INGEST_TOKEN" --remote="$SUPABASE_PROJECT_REF" --yes
 
       - name: Deploy the functions
         if: steps.check.outputs.ready == 'true'
         run: |
-          supabase functions deploy ingest --no-verify-jwt --project-ref "$SUPABASE_PROJECT_REF"
-          supabase functions deploy mcp --no-verify-jwt --project-ref "$SUPABASE_PROJECT_REF"
+          supabase functions deploy ingest --no-verify-jwt --use-api --remote="$SUPABASE_PROJECT_REF" --yes
+          supabase functions deploy mcp --no-verify-jwt --use-api --remote="$SUPABASE_PROJECT_REF" --yes
 
       # Sends one event the way the relay does. It shows up in the apps as a
       # "relay" card named "Supabase setup check".
