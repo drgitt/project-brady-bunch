@@ -73,7 +73,7 @@ No command line needed except the last step on the PC. GitHub sets up Supabase f
    ```sh
    npm install -g https://github.com/drgitt/project-brady-bunch/releases/latest/download/agentos-relay.tgz
    agentos setup <SUPABASE_PROJECT_REF> <INGEST_TOKEN>
-   agentos install claude-code   # prints the hook config to paste; also codex, cursor, grok, antigravity, hermes
+   agentos install claude-code   # adds the hooks to its settings; also codex, cursor, grok, antigravity, hermes
    ```
    `agentos setup` saves `~/.agentos/config.json` and sends a test event.
 

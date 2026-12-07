@@ -91,16 +91,16 @@ PowerShell may refuse with "running scripts is disabled on this system". To fix 
 
 ## 6. Connect your agents
 
-`agentos install <agent>` prints a block of settings to paste into that agent. Run it in the same place (PowerShell or WSL) where that agent runs.
+`agentos install <agent>` adds Agent OS to that agent's settings file for you. It keeps your other settings, saves a backup next to the file (`….agentos-backup-<date>`) before changing it, and is safe to run again. Run it in the same place (PowerShell or WSL) where that agent runs, and in both if you use the agent in both. Restart the agent afterwards. To only see the settings, add `--print`.
 
 | Agent | Command | Where the settings go |
 |---|---|---|
-| Claude Code | `agentos install claude-code` | Merge into `~/.claude/settings.json`, or run `/hooks` in Claude Code |
-| Codex | `agentos install codex` | `~/.codex/config.toml` (and optionally `~/.codex/hooks.json`). On Windows, if Codex can't find `agentos`, use `agentos.cmd` |
+| Claude Code | `agentos install claude-code` | `~/.claude/settings.json` |
+| Codex | `agentos install codex` | `notify` in `~/.codex/config.toml` (uses `agentos.cmd` on Windows), plus `~/.codex/hooks.json`. If you already have a `notify` program, it's left alone and the command tells you |
 | Cursor | `agentos install cursor` | `~/.cursor/hooks.json` |
 | Grok Build (CLI) | `agentos install grok` | `~/.grok/hooks/agentos.json` |
 | Antigravity CLI | `agentos install antigravity` | `~/.gemini/config/hooks.json` |
-| Hermes | `agentos install hermes` | Copy `relay/hermes/agentos` into `~/.hermes/hooks/agentos/` |
+| Hermes | `agentos install hermes` | Copies the hook into `~/.hermes/hooks/agentos/` |
 
 On Windows, `~` means your user folder, for example `C:\Users\you`.
 
@@ -113,10 +113,14 @@ Claude Code approvals then appear in the apps, and your answer goes back to the 
 Cloud agents don't run on your PC, so the relay can't see them. Instead, they report into Agent OS themselves through its MCP server. You set this up once per Bot.
 
 **Grok Bot**
-1. Ask the Bot to add an MCP server with these settings:
-   - **URL:** `https://<project ref>.supabase.co/functions/v1/mcp?agent=grok-bot`
-   - **Transport:** Streamable HTTP
-   - **Header:** `Authorization: Bearer <INGEST_TOKEN>`
+1. Add Agent OS as a custom connector. In the Grok desktop app, open **Connect apps**, and at the bottom choose **Add a custom connector**. On the phone, tap your avatar (top left), then choose **Connect apps**. Fill in:
+   - **Name:** `Agent OS`
+   - **Type:** Remote HTTPS
+   - **Server URL:** `https://<project ref>.supabase.co/functions/v1/mcp?agent=grok-bot`
+   - **HTTP headers:** name `Authorization`, value `Bearer <INGEST_TOKEN>` (the word Bearer, a space, then the same token as the GitHub secret)
+   - Leave **Client ID** empty, then choose **Add plugin**.
+
+   You can also ask a Bot in chat to add an MCP server with that URL and header.
 2. Add this to the Bot's instructions, and to each routine:
    > Use the agent-os tools: call report_progress with bot "&lt;Bot name&gt;" when a task starts, at each major step, and when it finishes or fails. When you need a decision from me, call ask_user instead of guessing.
 3. The Bot's card appears the first time it reports. When the Bot asks a question with `ask_user`, it appears in **Needs you**, and your answer goes back to the Bot.
@@ -137,7 +141,8 @@ Limits:
 | The apps still show demo data | Install the build that finished *after* "Set up Supabase", not an older one. |
 | The app's sign-in says invalid login | Use the user from step 2.4, and make sure **Auto Confirm User** was ticked. |
 | `agentos setup` says it couldn't reach the server | The message ends with the reason. **401**: the token you typed doesn't match the `INGEST_TOKEN` secret, so run `agentos setup` again with the same value. **404**: run "Set up Supabase" first. **No answer** or **network error**: check the PC is online, then run `agentos test`. Events wait in `~/.agentos/spool.jsonl` and go out on the next try. |
+| `agentos install` says it left a file alone | That file isn't plain JSON (it has comments, for example). Run `agentos install <agent> --print` and paste the settings in by hand. |
 | `agentos setup` says the database refused the event | Run "Set up Supabase" in Actions (it adds the database permissions), then `agentos test`. |
-| An agent's card never appears | Restart the agent after pasting its settings, and check you ran `agentos install` and `agentos setup` in the same place (PowerShell or WSL) the agent runs. |
+| An agent's card never appears | Restart the agent after running `agentos install`, and check you ran `agentos install` and `agentos setup` in the same place (PowerShell or WSL) the agent runs. |
 
 Still stuck? Copy the failed step's red error text into the project chat.

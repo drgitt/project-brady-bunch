@@ -3,7 +3,7 @@
 //
 //   agentos hook <agent>        called by an agent's hook; JSON payload on stdin
 //   agentos notify codex <json> Codex `notify` program (JSON as the last argument)
-//   agentos install <agent>     print the hook config to paste into that agent
+//   agentos install <agent>     add the hooks to that agent's settings (--print to only show them)
 //   agentos test                send a test event and print the result
 //   agentos setup <ref|url> <token>  save ~/.agentos/config.json, then test
 //
@@ -12,7 +12,7 @@
 
 import { adapt, AGENTS, permissionDecision } from "../src/adapters.js";
 import { ingestUrl, loadConfig, saveConfig, send, waitForAnswer } from "../src/client.js";
-import { snippet } from "../src/install.js";
+import { install, snippet } from "../src/install.js";
 
 async function readStdin() {
   if (process.stdin.isTTY) return "";
@@ -52,7 +52,13 @@ async function main(argv) {
       process.exitCode = 2;
       return;
     }
-    console.log(snippet(agent));
+    if (rest.includes("--print")) {
+      console.log(snippet(agent));
+      return;
+    }
+    const { ok, log } = install(agent);
+    for (const line of log) console.log(line);
+    if (!ok) process.exitCode = 1;
     return;
   }
 
@@ -100,7 +106,7 @@ async function main(argv) {
 
   agentos hook <agent>         ${AGENTS.join(", ")}
   agentos notify codex <json>
-  agentos install <agent>
+  agentos install <agent>      [--print]
   agentos test
   agentos setup <project-ref> <token>
 

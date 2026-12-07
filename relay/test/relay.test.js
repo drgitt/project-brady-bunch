@@ -190,3 +190,72 @@ test("test reports a database refusal", async () => {
   });
 });
 
+
+test("install merges Claude Code hooks, keeps settings, backs up, and is idempotent", async () => {
+  const { install } = await import("../src/install.js");
+  const { writeFileSync, mkdirSync, readdirSync } = await import("node:fs");
+  const home = mkdtempSync(join(tmpdir(), "agentos-home-"));
+  mkdirSync(join(home, ".claude"));
+  const path = join(home, ".claude", "settings.json");
+  writeFileSync(path, JSON.stringify({
+    model: "opus",
+    hooks: { Stop: [{ matcher: "*", hooks: [{ type: "command", command: "say done" }] }] },
+  }));
+  const env = {};
+  const first = install("claude-code", { home, env, now: new Date("2026-12-07T06:30:00Z") });
+  assert.equal(first.ok, true);
+  const cfg = JSON.parse(readFileSync(path, "utf8"));
+  assert.equal(cfg.model, "opus");
+  assert.equal(cfg.hooks.Stop.length, 2);
+  assert.equal(cfg.hooks.Stop[0].hooks[0].command, "say done");
+  assert.equal(cfg.hooks.PermissionRequest[0].hooks[0].timeout, 600);
+  assert.ok(readdirSync(join(home, ".claude")).some((f) => f.startsWith("settings.json.agentos-backup-")));
+  const second = install("claude-code", { home, env });
+  assert.match(second.log.join("\n"), /Already set up/);
+  assert.equal(JSON.parse(readFileSync(path, "utf8")).hooks.Stop.length, 2);
+});
+
+test("install leaves invalid JSON alone", async () => {
+  const { install } = await import("../src/install.js");
+  const { writeFileSync, mkdirSync } = await import("node:fs");
+  const home = mkdtempSync(join(tmpdir(), "agentos-home-"));
+  mkdirSync(join(home, ".cursor"));
+  writeFileSync(join(home, ".cursor", "hooks.json"), "{ // comment\n}");
+  const r = install("cursor", { home, env: {} });
+  assert.equal(r.ok, false);
+  assert.equal(readFileSync(join(home, ".cursor", "hooks.json"), "utf8"), "{ // comment\n}");
+});
+
+test("install sets Codex notify, uses agentos.cmd on Windows, and keeps another notify", async () => {
+  const { install, mergeCodexToml } = await import("../src/install.js");
+  const { writeFileSync, mkdirSync } = await import("node:fs");
+  const home = mkdtempSync(join(tmpdir(), "agentos-home-"));
+  mkdirSync(join(home, ".codex"));
+  writeFileSync(join(home, ".codex", "config.toml"), 'model = "gpt-5"\n\n[mcp_servers.x]\ncommand = "x"\n');
+  assert.equal(install("codex", { home, env: {}, platform: "win32" }).ok, true);
+  const toml = readFileSync(join(home, ".codex", "config.toml"), "utf8");
+  assert.match(toml, /^notify = \["agentos.cmd", "notify", "codex"\]\n/);
+  assert.match(toml, /model = "gpt-5"/);
+  assert.ok(existsSync(join(home, ".codex", "hooks.json")));
+  assert.equal(install("codex", { home, env: {}, platform: "win32" }).log.filter((l) => /Already/.test(l)).length, 2);
+  const other = mergeCodexToml('notify = ["terminal-notifier"]\n', "agentos");
+  assert.match(other.conflict, /terminal-notifier/);
+});
+
+test("install copies the Hermes hook and merges Cursor", async () => {
+  const { install } = await import("../src/install.js");
+  const home = mkdtempSync(join(tmpdir(), "agentos-home-"));
+  assert.equal(install("hermes", { home, env: {} }).ok, true);
+  assert.ok(existsSync(join(home, ".hermes", "hooks", "agentos", "HOOK.yaml")));
+  install("cursor", { home, env: {} });
+  install("cursor", { home, env: {} });
+  const c = JSON.parse(readFileSync(join(home, ".cursor", "hooks.json"), "utf8"));
+  assert.equal(c.version, 1);
+  assert.equal(c.hooks.stop.length, 1);
+});
+
+test("install --print still prints the snippet", async () => {
+  const { code, out } = await run(["install", "grok", "--print"], "", {});
+  assert.equal(code, 0);
+  assert.match(out, /agentos hook grok/);
+});
