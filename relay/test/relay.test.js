@@ -154,10 +154,39 @@ test("garbage on stdin never fails the hook", async () => {
 test("setup saves the config from a project ref and runs the test", async () => {
   const home = mkdtempSync(join(tmpdir(), "agentos-"));
   const { code, out } = await run(["setup", "abcd1234", "tok"], "", { AGENTOS_HOME: home, AGENTOS_TIMEOUT_MS: "300", AGENTOS_URL: "http://127.0.0.1:9/ingest" });
-  assert.equal(code, 0);
+  assert.equal(code, 1);
   const cfg = JSON.parse(readFileSync(join(home, "config.json"), "utf8"));
   assert.equal(cfg.url, "https://abcd1234.supabase.co/functions/v1/ingest");
   assert.equal(cfg.token, "tok");
   assert.match(out, /Saved/);
+  assert.match(out, /Could not reach .*: network error/);
+});
+
+async function withServer(handler, fn) {
+  const server = createServer(handler);
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  try {
+    return await fn(`http://127.0.0.1:${server.address().port}/ingest`);
+  } finally {
+    server.close();
+  }
+}
+
+test("test explains a wrong token", async () => {
+  await withServer((req, res) => { res.statusCode = 401; res.end("{}"); }, async (url) => {
+    const home = mkdtempSync(join(tmpdir(), "agentos-"));
+    const { code, out } = await run(["test"], "", { AGENTOS_HOME: home, AGENTOS_URL: url, AGENTOS_TOKEN: "bad" });
+    assert.equal(code, 1);
+    assert.match(out, /token doesn't match the INGEST_TOKEN/);
+  });
+});
+
+test("test reports a database refusal", async () => {
+  await withServer((req, res) => res.end(JSON.stringify({ results: [{ error: "permission denied for function ingest_event" }] })), async (url) => {
+    const home = mkdtempSync(join(tmpdir(), "agentos-"));
+    const { code, out } = await run(["test"], "", { AGENTOS_HOME: home, AGENTOS_URL: url, AGENTOS_TOKEN: "t" });
+    assert.equal(code, 1);
+    assert.match(out, /database refused the event: permission denied/);
+  });
 });
 

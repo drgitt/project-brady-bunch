@@ -53,7 +53,11 @@ async function post(cfg, events) {
     body: JSON.stringify(events),
     signal: AbortSignal.timeout(cfg.timeoutMs),
   });
-  if (!res.ok) throw new Error(`ingest returned ${res.status}`);
+  if (!res.ok) {
+    const err = new Error(`ingest returned HTTP ${res.status}`);
+    err.status = res.status;
+    throw err;
+  }
   return (await res.json()).results ?? [];
 }
 
@@ -101,10 +105,23 @@ export async function send(cfg, events) {
   try {
     const results = await post(cfg, all);
     return results.slice(backlog.length);
-  } catch {
+  } catch (err) {
+    cfg.lastError = describeError(err, cfg);
     spool(cfg, all);
     return null;
   }
+}
+
+/** Turns a failed POST into a sentence the owner can act on. */
+export function describeError(err, cfg) {
+  if (err?.status === 401) return "HTTP 401: the token doesn't match the INGEST_TOKEN secret in GitHub";
+  if (err?.status === 404) return "HTTP 404: the ingest function isn't deployed yet (run Set up Supabase)";
+  if (err?.status) return `HTTP ${err.status} from the ingest function`;
+  if (err?.name === "TimeoutError" || err?.name === "AbortError") {
+    return `no answer within ${Math.round(cfg.timeoutMs / 1000)}s`;
+  }
+  const code = err?.cause?.code ?? err?.cause?.message ?? err?.message;
+  return `network error (${code ?? "unknown"})`;
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
