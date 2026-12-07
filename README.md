@@ -2,6 +2,8 @@
 
 Interface for coordinating and tracking agent behavior across multiple tasks, harnesses, and platforms.
 
+> **Setting it up?** Follow the step-by-step **[Setup guide](docs/SETUP.md)**: install the apps, create the Supabase project, connect your agents.
+
 One Flutter app shows every AI agent you run, live, on the Windows PC, the iPad Pro and the Pixel Fold (folded and unfolded). When an agent is waiting on you, its card glows; tap it, answer, and the answer goes back to that agent. **Answer all** (the button by Needs you, or tap the Needs you tile) steps through every waiting question one at a time, oldest first. On the PC: 1–9 picks an option, Enter sends, → skips, ← goes back, Esc closes.
 
 ![Windows, Calm look](docs/screenshots/windows-calm.png)
@@ -51,6 +53,8 @@ Optional repository secrets (Settings → Secrets and variables → Actions):
 - `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_ALIAS`: your own Android signing key. Without them the build keeps its own key in the Actions cache, which GitHub drops after 7 days with no builds; then uninstall once and install the new APK.
 
 ## Connect it to your agents
+
+The [Setup guide](docs/SETUP.md) has the same steps in more detail, with Windows and WSL notes and fixes for common problems.
 
 No command line needed except the last step on the PC. GitHub sets up Supabase for you.
 
