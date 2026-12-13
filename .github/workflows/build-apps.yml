@@ -135,6 +135,7 @@ jobs:
           flutter build apk --release \
             --build-number=${{ github.run_number }} \
             --dart-define=SUPABASE_URL="$SUPABASE_URL" \
+            --dart-define=APP_BUILD="${{ github.run_number }}" \
             --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY" 2>&1 | tee ../build.log
           cp build/app/outputs/flutter-apk/app-release.apk ../AgentOS.apk
 
@@ -188,6 +189,7 @@ jobs:
           flutter build windows --release \
             --build-number=${{ github.run_number }} \
             --dart-define=SUPABASE_URL="$SUPABASE_URL" \
+            --dart-define=APP_BUILD="${{ github.run_number }}" \
             --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY" 2>&1 | tee ../build.log
 
       # The Release folder is the whole app: AgentOS.exe plus its DLLs and data.
@@ -246,6 +248,7 @@ jobs:
           flutter build web --release \
             --base-href "/${{ github.event.repository.name }}/" \
             --dart-define=SUPABASE_URL="$SUPABASE_URL" \
+            --dart-define=APP_BUILD="${{ github.run_number }}" \
             --dart-define=SUPABASE_ANON_KEY="$SUPABASE_ANON_KEY"
 
       - uses: actions/upload-pages-artifact@v5
