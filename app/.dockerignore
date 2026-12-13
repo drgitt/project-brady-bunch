@@ -1,0 +1,10 @@
+.dart_tool/
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+android/
+ios/
+windows/
+**/.DS_Store
+Dockerfile
+.dockerignore
