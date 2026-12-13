@@ -1,0 +1,68 @@
+# Agent OS in containers.
+#
+#   cp .env.example .env              # then fill it in (or leave it empty for demo data)
+#   docker compose up -d              # web app on http://localhost:8080
+#   docker compose run --rm supabase  # put the tables and functions on your Supabase project
+#   docker compose run --rm relay test
+#
+# Each service pulls its image from GitHub's container registry when there is
+# one, and otherwise builds it here. `docker compose build` always builds.
+# Full guide: docs/DOCKER.md
+
+name: agentos
+
+x-hardening: &hardening
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+
+services:
+  # The Flutter web app, served by nginx. Same app as the iPad web app.
+  web:
+    image: ghcr.io/drgitt/agentos-web:${AGENTOS_TAG:-latest}
+    build:
+      context: ./app
+    <<: *hardening
+    ports:
+      - "${WEB_PORT:-8080}:8080"
+    environment:
+      SUPABASE_URL: ${SUPABASE_URL:-}
+      SUPABASE_ANON_KEY: ${SUPABASE_ANON_KEY:-}
+    restart: unless-stopped
+
+  # The `agentos` relay. Run commands with `docker compose run --rm relay <command>`.
+  relay:
+    image: ghcr.io/drgitt/agentos-relay:${AGENTOS_TAG:-latest}
+    build:
+      context: ./relay
+      target: relay
+    profiles: [tools]
+    <<: *hardening
+    stdin_open: true
+    environment:
+      # Defaults to the ingest function of SUPABASE_URL.
+      AGENTOS_URL: ${AGENTOS_URL:-${SUPABASE_URL:+${SUPABASE_URL}/functions/v1/ingest}}
+      AGENTOS_TOKEN: ${INGEST_TOKEN:-}
+      AGENTOS_HOST: ${AGENTOS_HOST:-docker}
+    volumes:
+      - relay-config:/home/node/.agentos
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  # Supabase CLI with the schema and functions: deploys them to your project.
+  supabase:
+    image: ghcr.io/drgitt/agentos-supabase:${AGENTOS_TAG:-latest}
+    build:
+      context: ./supabase
+    profiles: [tools]
+    <<: *hardening
+    environment:
+      SUPABASE_ACCESS_TOKEN: ${SUPABASE_ACCESS_TOKEN:-}
+      SUPABASE_PROJECT_REF: ${SUPABASE_PROJECT_REF:-}
+      SUPABASE_DB_PASSWORD: ${SUPABASE_DB_PASSWORD:-}
+      INGEST_TOKEN: ${INGEST_TOKEN:-}
+      SUPABASE_FUNCTIONS_URL: ${SUPABASE_FUNCTIONS_URL:-}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+volumes:
+  relay-config:

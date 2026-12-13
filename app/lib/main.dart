@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import 'config/backend_config.dart';
 import 'data/mock_repository.dart';
 import 'data/repository.dart';
 import 'data/supabase_repository.dart';
@@ -11,11 +12,9 @@ import 'state/settings.dart';
 import 'theme/looks.dart';
 import 'widgets/components.dart';
 
-/// Backend settings come from build flags:
-///   flutter run --dart-define=SUPABASE_URL=... --dart-define=SUPABASE_ANON_KEY=...
+/// Backend settings: build flags, or on the web config.js (see BackendConfig).
 /// Without them the app runs on simulated data.
-const supabaseUrl = String.fromEnvironment('SUPABASE_URL');
-const supabaseAnonKey = String.fromEnvironment('SUPABASE_ANON_KEY');
+final backend = BackendConfig.resolve();
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -25,8 +24,8 @@ Future<void> main() async {
   final lookParam = LookId.values.asNameMap()[q['look']];
   if (lookParam != null) settings.look = lookParam;
   final layoutParam = LayoutKind.values.asNameMap()[q['layout']];
-  if (supabaseUrl.isNotEmpty && supabaseAnonKey.isNotEmpty) {
-    await Supabase.initialize(url: supabaseUrl, publishableKey: supabaseAnonKey);
+  if (backend.isLive) {
+    await Supabase.initialize(url: backend.url, publishableKey: backend.anonKey);
   }
   runApp(AgentOsApp(settings: settings, forceLayout: layoutParam, openSettings: q['settings'] == '1'));
 }
@@ -49,7 +48,7 @@ class _AgentOsAppState extends State<AgentOsApp> {
   late bool _settingsOpen = widget.openSettings;
 
   bool get _needsSignIn =>
-      widget.repo == null && supabaseUrl.isNotEmpty && Supabase.instance.client.auth.currentSession == null;
+      widget.repo == null && backend.isLive && Supabase.instance.client.auth.currentSession == null;
 
   @override
   void initState() {
@@ -58,7 +57,7 @@ class _AgentOsAppState extends State<AgentOsApp> {
     if (widget.repo != null) {
       _repo = widget.repo;
       _repo!.start();
-    } else if (supabaseUrl.isEmpty) {
+    } else if (!backend.isLive) {
       _repo = MockRepository()..start();
     } else if (!_needsSignIn) {
       _startLive();

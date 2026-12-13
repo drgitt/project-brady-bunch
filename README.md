@@ -29,6 +29,7 @@ agent hooks ──► relay (agentos, on each machine) ──► Supabase: inges
 | [`app/`](app) | Flutter app: 5 layouts, 10 looks (Calm is the default), Settings, tap-to-answer. Runs on demo data when no backend is configured. |
 | [`supabase/`](supabase) | Database schema, the `ingest_event` logic, and the `ingest` edge function (auth, answers, push). |
 | [`relay/`](relay) | `agentos` command line tool that agents' hooks call. Zero dependencies, Node 20+. |
+| [`compose.yaml`](compose.yaml) | Docker: the web app, the relay and the Supabase setup as containers ([guide](docs/DOCKER.md)). |
 
 ## Run the app on demo data
 
@@ -38,6 +39,15 @@ flutter run -d windows        # or: -d chrome, an iPad, or the Pixel
 ```
 
 On the web you can force a look or layout: `?look=neon&layout=foldOpen` (looks: `base terminal swiss glass brutal cockpit calm tonal fluent neon`; layouts: `pc ipadLandscape ipadPortrait foldClosed foldOpen`).
+
+## Run it in Docker
+
+```sh
+cp .env.example .env    # empty = demo data
+docker compose up -d    # web app on http://localhost:8080
+```
+
+The web app, the relay and the Supabase setup each have an image; the [Docker guide](docs/DOCKER.md) covers connecting them to Supabase.
 
 ## Install the apps (no build tools needed)
 

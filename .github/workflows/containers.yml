@@ -1,0 +1,117 @@
+name: Containers
+
+# Builds and tests the three Docker images. On main it also publishes them to
+# GitHub's container registry, so `docker compose up` can pull instead of build:
+#   ghcr.io/<owner>/agentos-web       the web app (nginx)
+#   ghcr.io/<owner>/agentos-relay     the agentos relay
+#   ghcr.io/<owner>/agentos-supabase  Supabase CLI + schema + functions
+# Tags: latest and the commit sha. See docs/DOCKER.md.
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ['app/**', 'relay/**', 'supabase/**', 'compose.yaml', '.github/workflows/containers.yml']
+  push:
+    branches: [main]
+    paths: ['app/**', 'relay/**', 'supabase/**', 'compose.yaml', '.github/workflows/containers.yml']
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: containers-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  image:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: agentos-web
+            context: app
+            target: web
+            test_target: test
+          - name: agentos-relay
+            context: relay
+            target: relay
+            test_target: test
+          - name: agentos-supabase
+            context: supabase
+            target: ''
+            test_target: ''
+    env:
+      PUBLISH: ${{ github.event_name != 'pull_request' && github.ref == 'refs/heads/main' }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Image name
+        id: name
+        run: echo "image=ghcr.io/${GITHUB_REPOSITORY_OWNER,,}/${{ matrix.name }}" >> "$GITHUB_OUTPUT"
+
+      # Flutter analyze + tests, or the relay's node tests.
+      - name: Test
+        if: matrix.test_target != ''
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          target: ${{ matrix.test_target }}
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+
+      - name: Build for this machine
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          target: ${{ matrix.target }}
+          load: true
+          tags: ${{ matrix.name }}:ci
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+
+      - name: Smoke test
+        run: |
+          case "${{ matrix.name }}" in
+            agentos-web)
+              docker run -d --name web -p 8080:8080 -e SUPABASE_URL=https://example.supabase.co -e SUPABASE_ANON_KEY=sb_publishable_ci agentos-web:ci
+              for i in $(seq 1 20); do curl -fs http://localhost:8080/healthz && break; sleep 1; done
+              curl -fs http://localhost:8080/ | grep -q 'config.js'
+              curl -fs http://localhost:8080/config.js | grep -q 'https://example.supabase.co'
+              curl -fs -o /dev/null http://localhost:8080/canvaskit/canvaskit.wasm
+              docker rm -f web ;;
+            agentos-relay)
+              docker run --rm agentos-relay:ci | grep -q 'agentos: Agent OS relay'
+              docker run --rm agentos-relay:ci install claude-code --print | grep -q 'agentos hook claude-code' ;;
+            agentos-supabase)
+              docker run --rm agentos-supabase:ci supabase --version
+              # No settings: it must refuse with exit code 2, not try to deploy.
+              set +e; docker run --rm agentos-supabase:ci deploy; code=$?; set -e
+              [ "$code" = 2 ] ;;
+          esac
+
+      - name: Log in to the registry
+        if: env.PUBLISH == 'true'
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Publish (amd64 + arm64)
+        if: env.PUBLISH == 'true'
+        uses: docker/build-push-action@v6
+        with:
+          context: ${{ matrix.context }}
+          target: ${{ matrix.target }}
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ${{ steps.name.outputs.image }}:latest
+            ${{ steps.name.outputs.image }}:${{ github.sha }}
+          labels: org.opencontainers.image.revision=${{ github.sha }}
+          cache-from: type=gha,scope=${{ matrix.name }}
