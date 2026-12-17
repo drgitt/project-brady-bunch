@@ -77,7 +77,7 @@ Deno.serve(async (req) => {
     if (row.alert_id && row.alert_kind !== null) {
       // Push only for things that need you; finished work respects each
       // device's own setting.
-      await notify(row.alert_kind, row.alert_text ?? "", (e as { agent?: string }).agent ?? "agent")
+      await notify(row.alert_kind, row.alert_text ?? "", ev.agent ?? "agent", (e as { project?: string }).project ?? "")
         .catch((err) => console.error("push failed", err));
     }
   }
@@ -91,7 +91,8 @@ const NAMES: Record<string, string> = {
   perplexity: "Perplexity", grok: "Grok", antigravity: "Antigravity", hermes: "Hermes", openclaw: "OpenClaw",
 };
 
-async function notify(kind: string, text: string, agent: string) {
+async function notify(kind: string, text: string, agent: string, project = "") {
+  await notifyNtfy(kind, text, agent, project).catch((err) => console.error("ntfy failed", err));
   const sa = Deno.env.get("FCM_SERVICE_ACCOUNT");
   if (!sa) return;
   const account = JSON.parse(sa);
@@ -120,6 +121,36 @@ async function notify(kind: string, text: string, agent: string) {
       await db.from("devices").delete().eq("token", d.token);
     }
   }
+}
+
+// ---------------------------------------------------------------- push (ntfy)
+// Secrets: NTFY_TOPIC (a long random name: anyone who knows it can read the
+// alerts), and optionally NTFY_SERVER (default https://ntfy.sh) and
+// NTFY_TOKEN (for a protected topic or your own server).
+
+export function ntfyMessage(kind: string, text: string, agent: string, project: string) {
+  const who = NAMES[agent] ?? agent;
+  const what = kind === "error" ? "failed" : kind === "finished" ? "finished" : kind === "question" ? "has a question" : "needs your OK";
+  return {
+    title: `${who} ${what}${project ? ` · ${project}` : ""}`,
+    message: text.slice(0, 300) || what,
+    priority: kind === "finished" ? 3 : 4,
+    tags: [kind === "error" ? "x" : kind === "finished" ? "white_check_mark" : "raising_hand"],
+  };
+}
+
+async function notifyNtfy(kind: string, text: string, agent: string, project: string) {
+  const topic = Deno.env.get("NTFY_TOPIC");
+  if (!topic) return;
+  const server = (Deno.env.get("NTFY_SERVER") || "https://ntfy.sh").replace(/\/+$/, "");
+  const token = Deno.env.get("NTFY_TOKEN");
+  const res = await fetch(server, {
+    method: "POST",
+    headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    body: JSON.stringify({ topic, ...ntfyMessage(kind, text, agent, project) }),
+    signal: AbortSignal.timeout(5000),
+  });
+  if (!res.ok) console.error("ntfy answered", res.status);
 }
 
 let cached: { token: string; exp: number } | null = null;

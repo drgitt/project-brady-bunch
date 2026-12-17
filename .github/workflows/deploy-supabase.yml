@@ -11,6 +11,8 @@ name: Set up Supabase
 #   SUPABASE_DB_PASSWORD   the database password you chose for the project
 #   INGEST_TOKEN           a long random password you make up; the relay on
 #                          your PC uses the same one
+#   NTFY_TOPIC             optional: phone alerts through the ntfy app
+#                          (docs/SETUP.md, "Phone alerts")
 #
 # This repository is public, so its Actions logs are too: nothing here prints
 # a secret.
@@ -37,6 +39,7 @@ jobs:
       SUPABASE_PROJECT_REF: ${{ secrets.SUPABASE_PROJECT_REF }}
       SUPABASE_DB_PASSWORD: ${{ secrets.SUPABASE_DB_PASSWORD }}
       INGEST_TOKEN: ${{ secrets.INGEST_TOKEN }}
+      NTFY_TOPIC: ${{ secrets.NTFY_TOPIC }}
     steps:
       - name: Check the secrets are set
         id: check
@@ -74,7 +77,14 @@ jobs:
 
       - name: Give the function its token
         if: steps.check.outputs.ready == 'true'
-        run: supabase secrets set INGEST_TOKEN="$INGEST_TOKEN" --remote="$SUPABASE_PROJECT_REF" --yes
+        run: |
+          supabase secrets set INGEST_TOKEN="$INGEST_TOKEN" --remote="$SUPABASE_PROJECT_REF" --yes
+          if [ -n "$NTFY_TOPIC" ]; then
+            supabase secrets set NTFY_TOPIC="$NTFY_TOPIC" --remote="$SUPABASE_PROJECT_REF" --yes
+            echo "Phone alerts: on (ntfy)"
+          else
+            echo "Phone alerts: off (no NTFY_TOPIC secret)"
+          fi
 
       - name: Deploy the functions
         if: steps.check.outputs.ready == 'true'
