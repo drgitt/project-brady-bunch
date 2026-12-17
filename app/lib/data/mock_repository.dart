@@ -278,6 +278,7 @@ class MockRepository extends AgentRepository {
   void _log(AgentSession s, String text) {
     _feed.insert(0, FeedItem(sessionId: s.id, text: text, isNew: true));
     s.lines.insert(0, text);
+    s.updatedAt = DateTime.now();
     if (_feed.length > 120) _feed.removeLast();
   }
 

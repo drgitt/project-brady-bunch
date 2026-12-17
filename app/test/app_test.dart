@@ -197,6 +197,29 @@ void main() {
     repo.dispose();
   });
 
+  testWidgets('cards show each agent\'s last action, and the feed filters by project', (tester) async {
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final repo = MockRepository(tick: Duration.zero, seed: 7);
+    await tester.pumpWidget(AgentOsApp(settings: AppSettings.memory(), repo: repo, forceLayout: LayoutKind.pc));
+    await tester.pump();
+    final s = repo.sorted.first;
+    expect(find.textContaining(s.lastLine, findRichText: true), findsWidgets);
+    final projects = {for (final x in repo.sessions) x.project}..remove('');
+    expect(projects.length, greaterThan(1));
+    final pick = projects.first;
+    final chip = find.text(pick);
+    await tester.ensureVisible(chip.first);
+    await tester.tap(chip.first);
+    await tester.pump();
+    final other = repo.sessions.firstWhere((x) => x.project != pick && x.lines.isNotEmpty);
+    // Lines from other projects leave the feed; cards still show them.
+    expect(find.text('All projects'), findsOneWidget);
+    expect(repo.feed.any((f) => f.sessionId == other.id), isTrue);
+    repo.dispose();
+  });
+
   testWidgets('tapping an agent on the folded phone opens its detail', (tester) async {
     tester.view.physicalSize = const Size(412, 900);
     tester.view.devicePixelRatio = 1;

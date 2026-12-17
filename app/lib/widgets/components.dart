@@ -210,6 +210,8 @@ class AgentCard extends StatelessWidget {
                 style: context.body(c: p.ink2),
               ),
             ),
+            const SizedBox(height: 8),
+            LastAction(s),
             const SizedBox(height: 10),
             ProgressBar(value: (s.progress ?? 0) / 100, color: c),
             const SizedBox(height: 10),
@@ -221,16 +223,6 @@ class AgentCard extends StatelessWidget {
                   style: context
                       .mono(size: 11, c: s.costUsd == null ? p.ink3 : p.ink2)
                       .copyWith(fontStyle: s.costUsd == null ? FontStyle.italic : null),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    s.lastLine,
-                    textAlign: TextAlign.right,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: context.mono(size: 11, c: p.ink3),
-                  ),
                 ),
               ],
             ),
@@ -318,6 +310,8 @@ class AgentRow extends StatelessWidget {
                           overflow: TextOverflow.ellipsis,
                           style: context.body(size: 12, c: p.ink3),
                         ),
+                        const SizedBox(height: 3),
+                        LastAction(s, showProject: true),
                         if (s.status != AgentStatus.idle) ...[
                           const SizedBox(height: 4),
                           ProgressBar(value: (s.progress ?? 0) / 100, color: c),
@@ -464,20 +458,67 @@ List<Widget> alertQueue(BuildContext context, {bool big = false, int? limit, voi
   ];
 }
 
-class FeedList extends StatelessWidget {
+class FeedList extends StatefulWidget {
   const FeedList({super.key, this.limit = 40, this.onlySession});
   final int limit;
   final String? onlySession;
 
   @override
+  State<FeedList> createState() => _FeedListState();
+}
+
+class _FeedListState extends State<FeedList> {
+  /// Project shown, or null for all of them.
+  String? _project;
+
+  @override
   Widget build(BuildContext context) {
     final repo = context.repo;
     final p = context.pal;
-    final items = repo.feed.where((f) => onlySession == null || f.sessionId == onlySession).take(limit).toList();
-    if (items.isEmpty) return const EmptyNote('No activity yet.');
+    final all = widget.onlySession == null;
+    String projectOf(FeedItem f) => repo.session(f.sessionId)?.project ?? '';
+    final projects = all
+        ? ({for (final f in repo.feed) projectOf(f)}..remove('')).toList()
+        : <String>[];
+    projects.sort();
+    if (_project != null && !projects.contains(_project)) _project = null;
+    final items = repo.feed
+        .where((f) => all || f.sessionId == widget.onlySession)
+        .where((f) => _project == null || projectOf(f) == _project)
+        .take(widget.limit)
+        .toList();
     final hideRule = context.lk.look.id == LookId.calm;
+
+    Widget chip(String label, String? value) {
+      final on = _project == value;
+      return Padding(
+        padding: const EdgeInsets.only(right: 6, bottom: 6),
+        child: Semantics(
+          button: true,
+          selected: on,
+          label: value == null ? 'All projects' : 'Project $label',
+          child: GestureDetector(
+            onTap: () => setState(() => _project = value),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+              decoration: BoxDecoration(
+                color: on ? p.accent : p.panel2,
+                borderRadius: BorderRadius.circular(99),
+                border: Border.all(color: on ? p.accent : p.line2),
+              ),
+              child: Text(label, style: context.body(size: 12, w: FontWeight.w600, c: on ? p.accentInk : p.ink2)),
+            ),
+          ),
+        ),
+      );
+    }
+
     return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (projects.length > 1)
+          Wrap(children: [chip('All projects', null), for (final pr in projects) chip(pr, pr)]),
+        if (items.isEmpty) const EmptyNote('No activity yet.'),
         for (final f in items)
           AnimatedContainer(
             duration: const Duration(milliseconds: 1200),
@@ -494,7 +535,7 @@ class FeedList extends StatelessWidget {
               children: [
                 Text(hhmmss(f.at.toLocal()), style: context.mono(size: 11, c: p.ink3)),
                 const SizedBox(width: 8),
-                if (onlySession == null) ...[
+                if (all) ...[
                   Text(
                     repo.session(f.sessionId)?.agent.name ?? '',
                     style: context.body(
@@ -506,7 +547,15 @@ class FeedList extends StatelessWidget {
                   const SizedBox(width: 8),
                 ],
                 Expanded(
-                  child: Text(f.text, style: context.body(size: 12, c: p.ink2)),
+                  child: Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(text: f.text, style: context.body(size: 12, c: p.ink2)),
+                        if (all && _project == null && projectOf(f).isNotEmpty)
+                          TextSpan(text: '  ${projectOf(f)}', style: context.mono(size: 11, c: p.ink3)),
+                      ],
+                    ),
+                  ),
                 ),
               ],
             ),
@@ -821,15 +870,7 @@ class AgentTable extends StatelessWidget {
                         right: true,
                       ),
                       const SizedBox(width: 12),
-                      cell(
-                        Text(
-                          s.lastLine,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: context.body(size: 12, c: p.ink3),
-                        ),
-                        flex: 4,
-                      ),
+                      cell(LastAction(s, showProject: true), flex: 4),
                     ],
                   ),
                 ),
@@ -954,3 +995,41 @@ class GearButton extends StatelessWidget {
 
 /// Pc view toggle convenience.
 bool useTable(BuildContext c) => c.settings.pcView == PcView.table;
+
+
+/// The last thing an agent did, when, and in which project. Updates live as
+/// each hook event arrives.
+class LastAction extends StatelessWidget {
+  const LastAction(this.s, {super.key, this.showProject = false});
+  final AgentSession s;
+  final bool showProject;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.pal;
+    if (s.lastLine.isEmpty) {
+      return Text('No actions yet', style: context.body(size: 12, c: p.ink3));
+    }
+    return Row(
+      children: [
+        Text('▸ ', style: context.body(size: 12, c: p.accent)),
+        Expanded(
+          child: Text.rich(
+            TextSpan(
+              children: [
+                TextSpan(text: s.lastLine, style: context.body(size: 12, c: p.ink)),
+                TextSpan(text: '  ${ago(s.updatedAt)}', style: context.mono(size: 11, c: p.ink3)),
+                if (showProject && s.project.isNotEmpty)
+                  TextSpan(text: ' · ${s.project}', style: context.mono(size: 11, c: p.ink3)),
+              ],
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            semanticsLabel: 'Last action: ${s.lastLine}, ${ago(s.updatedAt)}'
+                '${showProject && s.project.isNotEmpty ? ', in ${s.project}' : ''}',
+          ),
+        ),
+      ],
+    );
+  }
+}
