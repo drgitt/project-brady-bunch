@@ -10,7 +10,8 @@ This guide takes you from nothing to live agents on every device. You only need 
 5. [Install the relay on the PC](#5-install-the-relay-on-the-pc)
 6. [Connect your agents](#6-connect-your-agents)
 7. [Grok Bot and other cloud agents](#7-grok-bot-and-other-cloud-agents)
-8. [If something goes wrong](#8-if-something-goes-wrong)
+8. [Phone alerts](#8-phone-alerts)
+9. [If something goes wrong](#9-if-something-goes-wrong)
 
 ---
 
@@ -131,13 +132,30 @@ Limits:
 
 **Meta Muse** can't be tracked properly yet. Meta offers no way to read Muse's status from outside and no setting for connecting it to tools like this. You can ask Muse to connect to the same URL with `?agent=muse`, but Meta doesn't document this and Muse asks your permission for every update. A third-party service could reach Muse, but it would need your Muse password, so Agent OS doesn't use it.
 
-## 8. If something goes wrong
+## 8. Phone alerts
+
+Get a notification on the Fold and the iPad when an agent **finishes**, **fails**, or **needs you** (an approval or a question). Single actions don't notify; they show on the board.
+
+Alerts come through the free **ntfy** app. Anyone who knows your topic name can read your alerts, so make it long and random.
+
+1. Make up a topic name, such as `agentos-` followed by 20 or more random letters and numbers (use your password manager's generator).
+2. Add it to GitHub as a secret named `NTFY_TOPIC`, the same way as in step 3.
+3. Run **Set up Supabase** again (Actions → Set up Supabase → Run workflow). Its log says "Phone alerts: on (ntfy)".
+4. On the Fold, install **ntfy** from the Play Store. On the iPad, install **ntfy** from the App Store.
+5. In ntfy, tap **+** (Subscribe to topic), type the same topic name, and leave the server as `ntfy.sh`.
+
+To check, start an agent and let it finish a reply; the alert reads like "Claude Code finished · project-brady-bunch". To turn alerts off, delete the `NTFY_TOPIC` secret and unsubscribe in ntfy.
+
+Alerts pass through the public ntfy.sh service. If you'd rather not, ntfy can run on your own server: set `NTFY_SERVER` (and `NTFY_TOKEN` for a protected topic) as Supabase function secrets.
+
+## 9. If something goes wrong
 
 | What you see | What to do |
 |---|---|
 | "Set up Supabase" says a secret is missing | Check the names in step 3. They must match exactly, in capitals. |
 | It fails at **Link the project** or **Create or update the tables** | Check `SUPABASE_PROJECT_REF` and `SUPABASE_DB_PASSWORD`. To change the password, go to Supabase **Project Settings → Database → Reset database password**, then update the secret. |
 | It fails at **Check the function answers** with HTTP 401 | The function didn't get the token. Run the workflow again. |
+| No phone alerts | Check the Set up Supabase log says "Phone alerts: on", the topic in ntfy matches the `NTFY_TOPIC` secret exactly, and ntfy may send notifications (Android: Settings → Apps → ntfy → Notifications). |
 | The board has cards you don't want | Open the card and tap **Remove card** twice, or use **Settings → Clear all agent cards**. An agent that reports again gets a new card. |
 | The apps still show demo data | Install the build that finished *after* "Set up Supabase", not an older one. |
 | The app's sign-in says invalid login | Use the user from step 2.4, and make sure **Auto Confirm User** was ticked. |
