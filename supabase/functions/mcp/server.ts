@@ -78,13 +78,23 @@ function json(body: unknown, status = 200) {
   });
 }
 
-function authorized(req: Request, token: string): boolean {
-  const got = req.headers.get("authorization") ?? "";
-  const want = `Bearer ${token}`;
-  if (!token || got.length !== want.length) return false;
+function same(got: string, want: string): boolean {
+  if (!want || got.length !== want.length) return false;
   let diff = 0;
   for (let i = 0; i < got.length; i++) diff |= got.charCodeAt(i) ^ want.charCodeAt(i);
   return diff === 0;
+}
+
+/**
+ * The token as a Bearer header, or as `?key=` in the URL for apps (like
+ * Grok's custom connectors) that only take a URL and otherwise fall back to
+ * an OAuth sign-in this server doesn't offer.
+ */
+function authorized(req: Request, token: string): boolean {
+  if (!token) return false;
+  const key = new URL(req.url).searchParams.get("key");
+  if (key !== null) return same(key, token);
+  return same(req.headers.get("authorization") ?? "", `Bearer ${token}`);
 }
 
 /** `?agent=grok-bot` in the server URL names the kind of agent on the card. */
@@ -223,6 +233,8 @@ export function makeHandler(deps: Deps) {
   }
 
   return async function handle(req: Request): Promise<Response> {
+    // No OAuth here: answer discovery probes with 404 so clients don't try to sign in.
+    if (new URL(req.url).pathname.includes("/.well-known/")) return json({ error: "not found" }, 404);
     if (!authorized(req, deps.token)) return json({ error: "unauthorized" }, 401);
     if (req.method === "DELETE") return json(null, 204);
     if (req.method !== "POST") return json({ error: "use POST" }, 405);
