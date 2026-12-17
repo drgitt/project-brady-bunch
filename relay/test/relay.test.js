@@ -259,3 +259,12 @@ test("install --print still prints the snippet", async () => {
   assert.equal(code, 0);
   assert.match(out, /agentos hook grok/);
 });
+
+test("connector-url builds the MCP URL with an encoded key", async () => {
+  const home = mkdtempSync(join(tmpdir(), "agentos-"));
+  const { code, out } = await run(["connector-url"], "", {
+    AGENTOS_HOME: home, AGENTOS_URL: "https://abcd1234.supabase.co/functions/v1/ingest", AGENTOS_TOKEN: "a+b/c=",
+  });
+  assert.equal(code, 0);
+  assert.equal(out.trim(), "https://abcd1234.supabase.co/functions/v1/mcp?agent=grok-bot&key=a%2Bb%2Fc%3D");
+});
