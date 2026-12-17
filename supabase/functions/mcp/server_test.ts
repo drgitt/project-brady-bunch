@@ -26,7 +26,7 @@ function setup(answerAfter = 2) {
       headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
       body: JSON.stringify(body),
     }));
-  return { events, post };
+  return { events, post, handle };
 }
 
 Deno.test("needs the token", async () => {
@@ -86,4 +86,16 @@ Deno.test("bad arguments are tool errors, not crashes", async () => {
   assert(r.result.isError === true);
   const m = await (await post({ jsonrpc: "2.0", id: 8, method: "bogus" })).json();
   assert(m.error.code === -32601);
+});
+
+Deno.test("accepts the token as ?key= and answers OAuth discovery with 404", async () => {
+  const { handle } = setup();
+  const req = (url: string, init: RequestInit = {}) => handle(new Request(url, init));
+  const body = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping" });
+  const ok = await req("https://x/functions/v1/mcp?agent=grok-bot&key=t", { method: "POST", body });
+  assert(ok.status === 200, `status ${ok.status}`);
+  const bad = await req("https://x/functions/v1/mcp?agent=grok-bot&key=nope", { method: "POST", body });
+  assert(bad.status === 401);
+  const wk = await req("https://x/functions/v1/mcp/.well-known/oauth-protected-resource");
+  assert(wk.status === 404);
 });

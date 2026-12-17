@@ -117,11 +117,12 @@ Cloud agents don't run on your PC, so the relay can't see them. Instead, they re
 1. Add Agent OS as a custom connector. In the Grok desktop app, open **Connect apps**, and at the bottom choose **Add a custom connector**. On the phone, tap your avatar (top left), then choose **Connect apps**. Fill in:
    - **Name:** `Agent OS`
    - **Type:** Remote HTTPS
-   - **Server URL:** `https://<project ref>.supabase.co/functions/v1/mcp?agent=grok-bot`
-   - **HTTP headers:** name `Authorization`, value `Bearer <INGEST_TOKEN>` (the word Bearer, a space, then the same token as the GitHub secret)
-   - Leave **Client ID** empty, then choose **Add plugin**.
+   - **Server URL:** `https://<project ref>.supabase.co/functions/v1/mcp?agent=grok-bot&key=<INGEST_TOKEN>` (your token goes after `key=`; if it has symbols other than letters and numbers, make a new letters-and-numbers token as in step 3)
+   - Leave **HTTP headers**, **Client ID** and **Client secret** empty, then choose **Add plugin**.
 
-   You can also ask a Bot in chat to add an MCP server with that URL and header.
+   If Grok says "Couldn't start sign-in", the URL is missing `&key=…` or the key doesn't match `INGEST_TOKEN`: without a valid key, Grok tries an OAuth sign-in, which Agent OS doesn't use.
+
+   You can also ask a Bot in chat to add an MCP server with that URL.
 2. Add this to the Bot's instructions, and to each routine:
    > Use the agent-os tools: call report_progress with bot "&lt;Bot name&gt;" when a task starts, at each major step, and when it finishes or fails. When you need a decision from me, call ask_user instead of guessing.
 3. The Bot's card appears the first time it reports. When the Bot asks a question with `ask_user`, it appears in **Needs you**, and your answer goes back to the Bot.
