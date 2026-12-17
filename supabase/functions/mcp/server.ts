@@ -93,7 +93,8 @@ function same(got: string, want: string): boolean {
 function authorized(req: Request, token: string): boolean {
   if (!token) return false;
   const key = new URL(req.url).searchParams.get("key");
-  if (key !== null) return same(key, token);
+  // A "+" typed into a URL arrives as a space; accept either.
+  if (key !== null) return same(key, token) || same(key.replaceAll(" ", "+"), token);
   return same(req.headers.get("authorization") ?? "", `Bearer ${token}`);
 }
 

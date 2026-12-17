@@ -74,6 +74,20 @@ async function main(argv) {
     return main(["test"]);
   }
 
+  if (cmd === "connector-url") {
+    // The URL to paste into a cloud agent's custom connector (e.g. Grok Bot),
+    // built from the saved ingest URL and token so they always match.
+    if (!cfg.url || !cfg.token) {
+      console.error("Run `agentos setup <project-ref> <token>` first.");
+      process.exitCode = 1;
+      return;
+    }
+    const name = /^[a-z0-9-]{1,32}$/.test(agent ?? "") ? agent : "grok-bot";
+    const base = cfg.url.replace(/\/ingest\/?$/, "/mcp");
+    console.log(`${base}?agent=${name}&key=${encodeURIComponent(cfg.token)}`);
+    return;
+  }
+
   if (cmd === "test") {
     // A function that hasn't run for a while takes a few seconds to wake.
     cfg.timeoutMs = Math.max(cfg.timeoutMs, 20000);
@@ -111,6 +125,7 @@ async function main(argv) {
   agentos notify codex <json>
   agentos install <agent>      [--print]
   agentos test
+  agentos connector-url [grok-bot]   URL for a cloud agent's custom connector
   agentos setup <project-ref> <token>
 
 Config: AGENTOS_URL and AGENTOS_TOKEN, or ~/.agentos/config.json {"url","token"}.`);

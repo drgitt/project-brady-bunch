@@ -99,3 +99,9 @@ Deno.test("accepts the token as ?key= and answers OAuth discovery with 404", asy
   const wk = await req("https://x/functions/v1/mcp/.well-known/oauth-protected-resource");
   assert(wk.status === 404);
 });
+
+Deno.test("a + in the key that arrived as a space still matches", async () => {
+  const handle = makeHandler({ token: "a+b", sleep: () => Promise.resolve(), rpc: () => Promise.resolve({ data: null, error: null }) });
+  const res = await handle(new Request("https://x/functions/v1/mcp?key=a+b", { method: "POST", body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping" }) }));
+  assert(res.status === 200, `status ${res.status}`);
+});
